@@ -65,7 +65,7 @@ deployment_status() {
 }
 
 echo "Handing the staging repository for $version to the Central Portal"
-api -X POST "$staging_api/manual/upload/defaultRepository/$namespace?publishing_type=automatic"
+api -X POST "$staging_api/manual/upload/defaultRepository/$namespace?publishing_type=user_managed" # [DNM] experiment: stage, do NOT publish
 echo
 
 deadline=$(($(date +%s) + timeout_seconds))
@@ -82,9 +82,10 @@ while true; do
       exit 1
       ;;
     VALIDATED)
-      # Doesn't change on its own: automatic publishing didn't engage
-      echo "::error::Central validated $version but didn't publish it, someone with access to $deployments_url has to publish it"
-      exit 1
+      # [DNM] experiment: user_managed stops here, nothing is published. Drop it.
+      echo "::notice::Central validated $version and did NOT publish it, dropping it"
+      "$(dirname "$0")/central-drop.sh" "$version"
+      exit 0
       ;;
   esac
   if (($(date +%s) > deadline)); then
