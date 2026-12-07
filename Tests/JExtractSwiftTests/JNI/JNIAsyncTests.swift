@@ -158,9 +158,13 @@ struct JNIAsyncTests {
                 }
                 catch {
                   let catchEnvironment = try! JavaVirtualMachine.shared().environment()
+<<<<<<< HEAD
                   if SwiftJavaRuntimeSupport.SwiftAsyncResultSink.isDone(globalResultSink, in: catchEnvironment) { return }
                   let exception = catchEnvironment.makeJavaThrowable(for: error)
                   SwiftJavaRuntimeSupport.SwiftAsyncResultSink.fail(globalResultSink, exception, in: catchEnvironment)
+=======
+                  catchEnvironment.completeFutureExceptionally(error, future: globalFuture, method: _JNIMethodIDCache.CompletableFuture.completeExceptionally)
+>>>>>>> main
                 }
               }
             }
@@ -180,13 +184,38 @@ struct JNIAsyncTests {
               }
               catch {
                 let catchEnvironment = try! JavaVirtualMachine.shared().environment()
+<<<<<<< HEAD
                 if SwiftJavaRuntimeSupport.SwiftAsyncResultSink.isDone(globalResultSink, in: catchEnvironment) { return }
                 let exception = catchEnvironment.makeJavaThrowable(for: error)
                 SwiftJavaRuntimeSupport.SwiftAsyncResultSink.fail(globalResultSink, exception, in: catchEnvironment)
+=======
+                catchEnvironment.completeFutureExceptionally(error, future: globalFuture, method: _JNIMethodIDCache.CompletableFuture.completeExceptionally)
+>>>>>>> main
               }
             }
           }
           SwiftJavaRuntimeSupport.SwiftAsyncResultSink.bind(task!, to: result_sink, in: environment)
+        }
+        """
+      ]
+    )
+  }
+
+  /// Issue #915: a failed Java future is observed as `ExecutionException`.
+  /// The thunk must hand that failure to `completeFutureExceptionally`, which
+  /// keeps `getCause()` rather than completing with the wrapper.
+  @Test("Async JNI failure preserves the Java exception cause (#915)")
+  func asyncFailurePreservesJavaExceptionCause() throws {
+    try assertOutput(
+      input: "public func async() async throws",
+      .jni,
+      .swift,
+      detectChunkByInitialLines: 2,
+      expectedChunks: [
+        """
+        catch {
+          let catchEnvironment = try! JavaVirtualMachine.shared().environment()
+          catchEnvironment.completeFutureExceptionally(error, future: globalFuture, method: _JNIMethodIDCache.CompletableFuture.completeExceptionally)
         }
         """
       ]

@@ -530,6 +530,30 @@ extension JNISwift2JavaGenerator {
             // Handled as wrapped struct
             break
 
+          case .array:
+            guard case .array(let elementType) = nominalType.asKnownType else {
+              throw JavaTranslationError.unsupportedSwiftType(swiftType)
+            }
+
+            let arrayParameter = try translateArrayParameter(elementType: elementType, parameterName: parameterName)
+            guard case .concrete(let arrayJavaType) = arrayParameter.parameters.first?.type else {
+              throw JavaTranslationError.unsupportedSwiftType(swiftType)
+            }
+
+            return NativeParameter(
+              parameters: [
+                JavaParameter(name: discriminatorName, type: .byte),
+                JavaParameter(name: valueName, type: arrayJavaType),
+              ],
+              conversion: .optionalLowering(
+                arrayParameter.conversion,
+                discriminatorName: discriminatorName,
+                valueName: valueName
+              ),
+              indirectConversion: nil,
+              conversionCheck: nil
+            )
+
           default:
             guard let javaType = JNIJavaTypeTranslator.translate(knownType: knownType, config: self.config),
               javaType.implementsJavaValue
@@ -2027,6 +2051,7 @@ extension JNISwift2JavaGenerator {
             }
             printer.printBraceBlock("catch") { printer in
               // We might not be on the same thread after the suspension, so we need to attach the thread again.
+<<<<<<< HEAD
               printer.print("let catchEnvironment = try! JavaVirtualMachine.shared().environment()")
               if cancellable {
                 printer.print(
@@ -2041,6 +2066,14 @@ extension JNISwift2JavaGenerator {
                   "_ = catchEnvironment.interface.CallBooleanMethodA(catchEnvironment, globalFuture, _JNIMethodIDCache.SimpleCompletableFuture.completeExceptionally, [jvalue(l: exception)])"
                 )
               }
+=======
+              printer.print(
+                """
+                let catchEnvironment = try! JavaVirtualMachine.shared().environment()
+                catchEnvironment.completeFutureExceptionally(error, future: globalFuture, method: \(completeExceptionallyMethodID))
+                """
+              )
+>>>>>>> main
             }
           } else {
             printDo(printer: &printer)
