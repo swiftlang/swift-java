@@ -20,28 +20,45 @@ import SwiftSyntax
 // those arguments, and Swift fills in its own defaults: no default expression is translated.
 
 extension AnalysisResult {
-  /// Adds an overload for each trailing defaulted parameter a function can be called without, unless
-  /// a declared function already has that name and parameter types. Protocol requirements can't have
-  /// default arguments, so protocols are left as they are.
-  package mutating func expandDefaultArgumentOverloads() {
-    self.extractedGlobalFuncs = Self.withDefaultArgumentOverloads(self.extractedGlobalFuncs)
+  /// Adds an overload for each trailing defaulted parameter a function can be called without. Protocol
+  /// requirements can't have default arguments, so protocols are left as they are.
+  ///
+  /// Overloads whose Java signatures clash with another method's (`f(before:)` and `f(after:)` both
+  /// taking a `long`) are kept: like declared overloads that differ only in their labels, they get
+  /// Java names derived from their labels. An overload is left out, and reported, only when Swift
+  /// itself can't make the call it stands for.
+  package mutating func expandDefaultArgumentOverloads(
+    reportSkipped: (_ function: ExtractedFunc, _ reason: String) -> Void = { _, _ in }
+  ) {
+    self.extractedGlobalFuncs = Self.withDefaultArgumentOverloads(self.extractedGlobalFuncs, reportSkipped: reportSkipped)
 
     for type in self.extractedTypes.values where type.swiftNominal.kind != .protocol {
-      type.methods = Self.withDefaultArgumentOverloads(type.methods)
-      type.initializers = Self.withDefaultArgumentOverloads(type.initializers)
+      type.methods = Self.withDefaultArgumentOverloads(type.methods, reportSkipped: reportSkipped)
+      type.initializers = Self.withDefaultArgumentOverloads(type.initializers, reportSkipped: reportSkipped)
     }
   }
 
-  private static func withDefaultArgumentOverloads(_ funcs: [ExtractedFunc]) -> [ExtractedFunc] {
-    var declared = Set(funcs.map(\.overloadKey))
-    return funcs.flatMap { function in
+  private static func withDefaultArgumentOverloads(
+    _ funcs: [ExtractedFunc],
+    reportSkipped: (ExtractedFunc, String) -> Void
+  ) -> [ExtractedFunc] {
+    funcs.flatMap { function in
       let others = sameNameDeclarations(as: function, extracted: funcs)
+      let overloads = function.defaultArgumentOverloads(reportSkipped: reportSkipped)
       return [function]
-        + function.defaultArgumentOverloads().filter { overload in
-          // The thunk calls the original with only these arguments, which mustn't be ambiguous.
+        + overloads.filter { overload in
+          // The thunk calls the original with only these arguments, and Swift fills in the rest. When
+          // another declaration (exported or not) can be called with the same labels, that call is
+          // ambiguous in Swift too, so there's no thunk to generate.
           let labels = overload.functionSignature.parameters.map { $0.argumentLabel ?? "_" }
-          return declared.insert(overload.overloadKey).inserted
-            && !others.contains { callableLabelLists(of: $0).contains(labels) }
+          guard !others.contains(where: { callableLabelLists(of: $0).contains(labels) }) else {
+            reportSkipped(
+              overload,
+              "calling '\(function.name)(\(labels.map { "\($0):" }.joined()))' could also resolve to another declaration in Swift"
+            )
+            return false
+          }
+          return true
         }
     }
   }
@@ -71,7 +88,7 @@ extension ExtractedFunc {
   /// Kotlin lambda converts to. So an overload is left out when the parameter after its last one is
   /// a closure and the overload with that closure exists: `f(a, SwiftArena)` would be ambiguous with
   /// `f(a, closure)`.
-  func defaultArgumentOverloads() -> [ExtractedFunc] {
+  func defaultArgumentOverloads(reportSkipped: (ExtractedFunc, String) -> Void = { _, _ in }) -> [ExtractedFunc] {
     let parameters = functionSignature.parameters
     let mayTakeArena = apiKind == .initializer || Self.resultMayNeedArena(functionSignature.result.type)
     var overloads: [ExtractedFunc] = []
@@ -79,23 +96,26 @@ extension ExtractedFunc {
     var longerOverloadExists = true
     while count > 0, parameters[count - 1].hasDefaultValue {
       count -= 1
+      var signature = functionSignature
+      signature.parameters = Array(parameters.prefix(count))
+      let overload = ExtractedFunc(
+        module: module,
+        swiftDecl: swiftDecl,
+        name: name,
+        apiKind: apiKind,
+        functionSignature: signature,
+        sourceFilePath: sourceFilePath
+      )
       if mayTakeArena, longerOverloadExists, case .function = parameters[count].type {
         longerOverloadExists = false
+        reportSkipped(
+          overload,
+          "a Kotlin lambda passed in place of '\(parameters[count].parameterName ?? "_")' would also match the overload's SwiftArena parameter"
+        )
         continue
       }
       longerOverloadExists = true
-      var signature = functionSignature
-      signature.parameters = Array(parameters.prefix(count))
-      overloads.append(
-        ExtractedFunc(
-          module: module,
-          swiftDecl: swiftDecl,
-          name: name,
-          apiKind: apiKind,
-          functionSignature: signature,
-          sourceFilePath: sourceFilePath
-        )
-      )
+      overloads.append(overload)
     }
     return overloads
   }
@@ -121,10 +141,6 @@ extension ExtractedFunc {
     }
   }
 
-  /// Identifies an overload by name and parameter types, as Java does.
-  fileprivate var overloadKey: String {
-    "\(name)(\(functionSignature.parameters.map { "\($0.type)" }.joined(separator: ",")))"
-  }
 }
 
 private func declarationName(_ declaration: DeclSyntax) -> String? {

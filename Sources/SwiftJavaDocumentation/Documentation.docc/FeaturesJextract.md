@@ -152,10 +152,13 @@ MySwiftLibrary.greeting("Ana");        // "Hello, Ana."
 MySwiftLibrary.greeting("Ana", true);  // "Hello, Ana!"
 ```
 
-An overload is left out when a declared function already has the same Java
-signature, or when calling the Swift function with those arguments would be
-ambiguous. A defaulted parameter that isn't trailing (`f(a: Int = 0, b: Int)`)
-must still be passed.
+An overload whose Java parameter types match another method's, such as
+`f(before: Int64, flag: Bool = false)` next to `f(after: Int64)`, is kept and
+named after its argument labels (`fBefore`, `fAfter`), like declared overloads
+that differ only in their labels. An overload is left out, with a warning, when
+the Swift call without those arguments could also resolve to another
+declaration (`f()` next to `f(a: Int = 0)`). A defaulted parameter that isn't
+trailing (`f(a: Int = 0, b: Int)`) must still be passed.
 
 ### Throwing functions
 

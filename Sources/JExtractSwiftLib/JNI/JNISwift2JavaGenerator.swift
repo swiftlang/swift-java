@@ -137,7 +137,10 @@ package class JNISwift2JavaGenerator: Swift2JavaGenerator {
     var expandedAnalysis = analysis
     expandedAnalysis.expandVariadicOverloads(maxOverloads: config.effectiveMaxVariadicOverloads)
     // Default arguments become overloads without the trailing defaulted parameters
-    expandedAnalysis.expandDefaultArgumentOverloads()
+    let logger = self.logger
+    expandedAnalysis.expandDefaultArgumentOverloads { function, reason in
+      logger.warning("No Java overload of '\(function.displayName)' without its trailing default arguments: \(reason)")
+    }
     self.analysis = expandedAnalysis
 
     // Every extracted protocol that also gets a plain Java `interface`

@@ -179,4 +179,21 @@ struct JNIDefaultArgumentsTests {
       ]
     )
   }
+
+  @Test
+  func overloadsThatOnlyDifferInLabelsGetLabelNames() throws {
+    try assertOutput(
+      input: """
+        public func f(before: Int64, flag: Bool = false) {}
+        public func f(after: Int64) {}
+        """,
+      .jni,
+      .java,
+      expectedChunks: [
+        "public static void fBeforeFlag(long before, boolean flag)",
+        "public static void fBefore(long before)",
+        "public static void fAfter(long after)",
+      ]
+    )
+  }
 }
