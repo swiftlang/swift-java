@@ -15,22 +15,18 @@
 package utilities
 
 import org.gradle.api.Project
-import org.gradle.kotlin.dsl.support.serviceOf
-import org.gradle.process.ExecOperations
-import java.io.ByteArrayOutputStream
+import org.gradle.api.provider.Provider
 import java.io.File
 
-private fun Project.swiftRuntimeLibraryPaths(): List<String> {
-    val stdout = ByteArrayOutputStream()
-    serviceOf<ExecOperations>().exec {
+internal fun Project.swiftRuntimeLibraryPaths(): Provider<List<String>> =
+    providers.exec {
         workingDir(projectDir)
         commandLine("swiftc", "-print-target-info")
-        standardOutput = stdout
+    }.standardOutput.asText.map { targetInfo ->
+        json.decodeFromString<SwiftcTargetInfo>(targetInfo).paths.runtimeLibraryPaths
     }
-    return json.decodeFromString<SwiftcTargetInfo>(stdout.toString()).paths.runtimeLibraryPaths
-}
 
-fun Project.javaLibraryPaths(rootDir: File?): List<String> {
+internal fun swiftBuildLibraryPaths(rootDir: File?, forTests: Boolean = false): List<String> {
     val osName = System.getProperty("os.name")
     val osArch = System.getProperty("os.arch")
     val isLinux = osName.lowercase().contains("linux")
@@ -45,8 +41,10 @@ fun Project.javaLibraryPaths(rootDir: File?): List<String> {
     }
 
     // Native build system: .build/<triple>/<config>/
-    val nativeBuildPaths: List<String> = listOf("release", "debug").map { configuration ->
-        "${base}.build/${triple}/$configuration/"
+    val nativeConfigurations = if (forTests) listOf("debug", "release") else listOf("release", "debug")
+    val nativeBuildPaths: List<String> = nativeConfigurations.flatMap { configuration ->
+        val path = "${base}.build/${triple}/$configuration"
+        if (forTests) listOf(path, "../../$path") else listOf("$path/")
     }
 
     // swift-build: .build/out/Products/<Config>[-<os>]/
@@ -55,11 +53,20 @@ fun Project.javaLibraryPaths(rootDir: File?): List<String> {
     } else {
         listOf("Debug", "Release")
     }
-    val swiftBuildPaths: List<String> = swiftBuildConfigs.map { config ->
-        "${base}.build/out/Products/$config/"
+    val swiftBuildRoot = "${base}.build/out/Products"
+    val swiftBuildPaths: List<String> = if (forTests) {
+        listOf(swiftBuildRoot, "../../$swiftBuildRoot").flatMap { root ->
+            swiftBuildConfigs.map { config -> "$root/$config" }
+        }
+    } else {
+        swiftBuildConfigs.map { config ->
+            "$swiftBuildRoot/$config/"
+        }
     }
 
-    val swiftRuntimePaths = swiftRuntimeLibraryPaths()
+    return nativeBuildPaths + swiftBuildPaths
+}
 
-    return nativeBuildPaths + swiftBuildPaths + swiftRuntimePaths
+fun Project.javaLibraryPaths(rootDir: File?): List<String> {
+    return swiftBuildLibraryPaths(rootDir) + swiftRuntimeLibraryPaths().get()
 }
