@@ -68,8 +68,10 @@ public class SwiftAsyncResultSink: JavaObject {
     environment.interface.CallVoidMethodA(environment, `self`, cache[complete]!, [jvalue(l: boxedResult)])
   }
 
-  public static func fail(_ `self`: jobject?, _ error: jthrowable?, in environment: JNIEnvironment) {
-    environment.interface.CallVoidMethodA(environment, `self`, cache[fail]!, [jvalue(l: error)])
+  public static func fail(_ `self`: jobject?, _ error: any Error, in environment: JNIEnvironment) {
+    environment.withUnwrappedAsyncThrowable(for: error) { throwable in
+      environment.interface.CallVoidMethodA(environment, `self`, cache[fail]!, [jvalue(l: throwable)])
+    }
   }
 }
 

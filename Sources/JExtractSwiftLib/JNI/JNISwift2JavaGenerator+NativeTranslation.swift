@@ -2051,29 +2051,17 @@ extension JNISwift2JavaGenerator {
             }
             printer.printBraceBlock("catch") { printer in
               // We might not be on the same thread after the suspension, so we need to attach the thread again.
-<<<<<<< HEAD
               printer.print("let catchEnvironment = try! JavaVirtualMachine.shared().environment()")
               if cancellable {
                 printer.print(
                   "if SwiftJavaRuntimeSupport.SwiftAsyncResultSink.isDone(\(receiver), in: catchEnvironment) { return }"
                 )
-              }
-              printer.print("let exception = catchEnvironment.makeJavaThrowable(for: error)")
-              if cancellable {
-                printer.print("SwiftJavaRuntimeSupport.SwiftAsyncResultSink.fail(\(receiver), exception, in: catchEnvironment)")
+                printer.print("SwiftJavaRuntimeSupport.SwiftAsyncResultSink.fail(\(receiver), error, in: catchEnvironment)")
               } else {
                 printer.print(
-                  "_ = catchEnvironment.interface.CallBooleanMethodA(catchEnvironment, globalFuture, _JNIMethodIDCache.SimpleCompletableFuture.completeExceptionally, [jvalue(l: exception)])"
+                  "catchEnvironment.completeFutureExceptionally(error, future: globalFuture, method: _JNIMethodIDCache.SimpleCompletableFuture.completeExceptionally)"
                 )
               }
-=======
-              printer.print(
-                """
-                let catchEnvironment = try! JavaVirtualMachine.shared().environment()
-                catchEnvironment.completeFutureExceptionally(error, future: globalFuture, method: \(completeExceptionallyMethodID))
-                """
-              )
->>>>>>> main
             }
           } else {
             printDo(printer: &printer)

@@ -158,13 +158,8 @@ struct JNIAsyncTests {
                 }
                 catch {
                   let catchEnvironment = try! JavaVirtualMachine.shared().environment()
-<<<<<<< HEAD
                   if SwiftJavaRuntimeSupport.SwiftAsyncResultSink.isDone(globalResultSink, in: catchEnvironment) { return }
-                  let exception = catchEnvironment.makeJavaThrowable(for: error)
-                  SwiftJavaRuntimeSupport.SwiftAsyncResultSink.fail(globalResultSink, exception, in: catchEnvironment)
-=======
-                  catchEnvironment.completeFutureExceptionally(error, future: globalFuture, method: _JNIMethodIDCache.CompletableFuture.completeExceptionally)
->>>>>>> main
+                  SwiftJavaRuntimeSupport.SwiftAsyncResultSink.fail(globalResultSink, error, in: catchEnvironment)
                 }
               }
             }
@@ -184,13 +179,8 @@ struct JNIAsyncTests {
               }
               catch {
                 let catchEnvironment = try! JavaVirtualMachine.shared().environment()
-<<<<<<< HEAD
                 if SwiftJavaRuntimeSupport.SwiftAsyncResultSink.isDone(globalResultSink, in: catchEnvironment) { return }
-                let exception = catchEnvironment.makeJavaThrowable(for: error)
-                SwiftJavaRuntimeSupport.SwiftAsyncResultSink.fail(globalResultSink, exception, in: catchEnvironment)
-=======
-                catchEnvironment.completeFutureExceptionally(error, future: globalFuture, method: _JNIMethodIDCache.CompletableFuture.completeExceptionally)
->>>>>>> main
+                SwiftJavaRuntimeSupport.SwiftAsyncResultSink.fail(globalResultSink, error, in: catchEnvironment)
               }
             }
           }
@@ -215,7 +205,8 @@ struct JNIAsyncTests {
         """
         catch {
           let catchEnvironment = try! JavaVirtualMachine.shared().environment()
-          catchEnvironment.completeFutureExceptionally(error, future: globalFuture, method: _JNIMethodIDCache.CompletableFuture.completeExceptionally)
+          if SwiftJavaRuntimeSupport.SwiftAsyncResultSink.isDone(globalResultSink, in: catchEnvironment) { return }
+          SwiftJavaRuntimeSupport.SwiftAsyncResultSink.fail(globalResultSink, error, in: catchEnvironment)
         }
         """
       ]
