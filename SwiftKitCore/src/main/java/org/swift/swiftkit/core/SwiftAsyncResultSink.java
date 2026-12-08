@@ -69,7 +69,7 @@ public final class SwiftAsyncResultSink<S, T> {
     }
 
     @SuppressWarnings("unused") // Called by Swift through JNI upcall
-    private void bindTask(long taskPointer) {
+    public void bindTask(long taskPointer) {
         // Once the future is complete, the Swift task no longer needs to produce a result.
         future.whenComplete((value, error) -> finishTask(taskPointer));
     }
@@ -77,11 +77,11 @@ public final class SwiftAsyncResultSink<S, T> {
     private static native void finishTask(long taskPointer);
 
     @SuppressWarnings("unused") // Called by Swift through JNI upcall
-    private boolean isDone() {
+    public boolean isDone() {
         return future.isDone();
     }
 
-    void complete(S boxedResult) {
+    public void complete(S boxedResult) {
         try {
             publish.accept(boxedResult, future);
         } catch (Throwable failure) {
@@ -89,7 +89,7 @@ public final class SwiftAsyncResultSink<S, T> {
         }
     }
 
-    private void fail(Throwable error) {
+    public void fail(Throwable error) {
         // Preserve the failure seen by callers of the former rawFuture.thenApply(convert) stage.
         future.completeExceptionally(error instanceof CompletionException ? error : new CompletionException(error));
     }

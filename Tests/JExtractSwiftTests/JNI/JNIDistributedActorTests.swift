@@ -73,8 +73,8 @@ struct JNIDistributedActorTests {
         """
         catch {
           let catchEnvironment = try! JavaVirtualMachine.shared().environment()
-          if SwiftJavaRuntimeSupport.SwiftAsyncResultSink.isDone(globalResultSink, in: catchEnvironment) { return }
-          SwiftJavaRuntimeSupport.SwiftAsyncResultSink.fail(globalResultSink, error, in: catchEnvironment)
+          if globalResultSink.isDone() { return }
+          globalResultSink.fail(error, in: catchEnvironment)
         }
         """,
       ]

@@ -1944,7 +1944,7 @@ extension JNISwift2JavaGenerator {
         let cancellable = mode == .completableFuture
         let resultParameter = cancellable ? "result_sink" : "result_future"
         let receiver = cancellable ? "globalResultSink" : "globalFuture"
-        var globalRefs = [receiver]
+        var globalRefs = cancellable ? [] : [receiver]
 
         // Global ref all indirect returns
         for outParameter in nativeFunctionSignature.result.outParameters {
@@ -1960,11 +1960,13 @@ extension JNISwift2JavaGenerator {
           globalRefs.append(parameter.name)
         }
 
-        printer.print(
-          """
-          nonisolated(unsafe) let \(receiver) = environment.interface.NewGlobalRef(environment, \(resultParameter))
-          """
-        )
+        let receiverInit =
+          if cancellable {
+            "SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: \(resultParameter)!, environment: environment)"
+          } else {
+            "environment.interface.NewGlobalRef(environment, \(resultParameter))"
+          }
+        printer.print("nonisolated(unsafe) let \(receiver) = \(receiverInit)")
 
         var selfCaptures: [(unsafeSendable: String, original: String)] = []
         if let selfParameter = nativeFunctionSignature.selfParameter {
@@ -2002,7 +2004,7 @@ extension JNISwift2JavaGenerator {
           printer.print("\(binding)\(tryAwaitString) \(placeholderWithoutTry)")
           printer.print("environment = try! JavaVirtualMachine.shared().environment()")
           if cancellable {
-            printer.print("if SwiftJavaRuntimeSupport.SwiftAsyncResultSink.isDone(\(receiver), in: environment) { return }")
+            printer.print("if \(receiver).isDone() { return }")
           }
 
           let result: String
@@ -2025,7 +2027,7 @@ extension JNISwift2JavaGenerator {
 
           if cancellable {
             printer.print(
-              "SwiftJavaRuntimeSupport.SwiftAsyncResultSink.complete(\(receiver), \(result), in: environment)"
+              "\(receiver).complete(Optional<SwiftJava.JavaObject>(fromJNI: \(result), in: environment))"
             )
           } else {
             printer.print(
@@ -2038,11 +2040,13 @@ extension JNISwift2JavaGenerator {
           for capture in selfCaptures {
             printer.print("let \(capture.original) = \(capture.unsafeSendable)")
           }
-          printer.printBraceBlock("defer") { printer in
-            // Defer might on any thread, so we need to attach environment.
-            printer.print("let deferEnvironment = try! JavaVirtualMachine.shared().environment()")
-            for globalRef in globalRefs {
-              printer.print("deferEnvironment.interface.DeleteGlobalRef(deferEnvironment, \(globalRef))")
+          if !globalRefs.isEmpty {
+            printer.printBraceBlock("defer") { printer in
+              // Defer might run on any thread, so we need to reattach.
+              printer.print("let deferEnvironment = try! JavaVirtualMachine.shared().environment()")
+              for globalRef in globalRefs {
+                printer.print("deferEnvironment.interface.DeleteGlobalRef(deferEnvironment, \(globalRef))")
+              }
             }
           }
           if isThrowing {
@@ -2053,10 +2057,8 @@ extension JNISwift2JavaGenerator {
               // We might not be on the same thread after the suspension, so we need to attach the thread again.
               printer.print("let catchEnvironment = try! JavaVirtualMachine.shared().environment()")
               if cancellable {
-                printer.print(
-                  "if SwiftJavaRuntimeSupport.SwiftAsyncResultSink.isDone(\(receiver), in: catchEnvironment) { return }"
-                )
-                printer.print("SwiftJavaRuntimeSupport.SwiftAsyncResultSink.fail(\(receiver), error, in: catchEnvironment)")
+                printer.print("if \(receiver).isDone() { return }")
+                printer.print("\(receiver).fail(error, in: catchEnvironment)")
               } else {
                 printer.print(
                   "catchEnvironment.completeFutureExceptionally(error, future: globalFuture, method: _JNIMethodIDCache.SimpleCompletableFuture.completeExceptionally)"
@@ -2088,7 +2090,7 @@ extension JNISwift2JavaGenerator {
         }
 
         if cancellable {
-          printer.print("SwiftJavaRuntimeSupport.SwiftAsyncResultSink.bind(task!, to: \(resultParameter), in: environment)")
+          printer.print("\(receiver).bind(task!)")
         }
 
         return ""

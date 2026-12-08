@@ -49,7 +49,7 @@ extension JNIEnvironment {
     method: jmethodID
   ) {
     withUnwrappedAsyncThrowable(for: error) { throwable in
-      _ = interface.CallBooleanMethodA(self, future, method, [jvalue(l: throwable)])
+      _ = interface.CallBooleanMethodA(self, future, method, [jvalue(l: throwable?.javaThis)])
     }
   }
 
@@ -57,7 +57,7 @@ extension JNIEnvironment {
   /// when available, so the enclosing future preserves the original failure (#915).
   func withUnwrappedAsyncThrowable(
     for error: any Error,
-    _ complete: (jthrowable?) -> Void
+    _ complete: (Throwable?) -> Void
   ) {
     if let javaObject = error as? any AnyJavaObject,
       let throwable = javaObject.as(Throwable.self),
@@ -69,10 +69,9 @@ extension JNIEnvironment {
         nil
       )
     {
-      defer { interface.DeleteLocalRef(self, cause) }
-      complete(cause)
+      complete(Throwable(javaThis: cause, environment: self))
     } else {
-      complete(makeJavaThrowable(for: error))
+      complete(makeJavaThrowable(for: error).map { Throwable(javaThis: $0, environment: self) })
     }
   }
 
