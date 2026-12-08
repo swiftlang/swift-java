@@ -68,7 +68,7 @@ public final class SwiftAsyncResultSink<S, T> {
         return future;
     }
 
-    @SuppressWarnings("unused")
+    @SuppressWarnings("unused") // Called by Swift through JNI upcall
     private void bindTask(long taskPointer) {
         // Once the future is complete, the Swift task no longer needs to produce a result.
         future.whenComplete((value, error) -> finishTask(taskPointer));
@@ -76,7 +76,7 @@ public final class SwiftAsyncResultSink<S, T> {
 
     private static native void finishTask(long taskPointer);
 
-    @SuppressWarnings("unused")
+    @SuppressWarnings("unused") // Called by Swift through JNI upcall
     private boolean isDone() {
         return future.isDone();
     }
