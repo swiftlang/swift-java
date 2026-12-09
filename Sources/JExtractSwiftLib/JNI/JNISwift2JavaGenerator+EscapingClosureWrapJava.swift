@@ -63,7 +63,8 @@ extension JNISwift2JavaGenerator {
       let typeName = param.type.description
       return "_ \(name): \(typeName)"
     }
-    let paramList = "(\(params.joined(separator: .comma)))"
+    // `@JavaMethod` on a `throws` function rethrows the Java exception instead of crashing.
+    let paramList = "(\(params.joined(separator: .comma)))\(type.isThrowing ? " throws" : "")"
 
     if type.resultType.isVoid {
       return paramList

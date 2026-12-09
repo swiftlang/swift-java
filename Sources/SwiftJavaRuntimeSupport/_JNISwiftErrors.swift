@@ -82,6 +82,21 @@ extension JNIEnvironment {
     return (makeJavaThrowable(for: error), false)
   }
 
+  /// Rethrows a pending Java exception as a Swift `Throwable` error.
+  ///
+  /// Called by generated code right after an upcall into a Java implementation
+  /// of a throwing Swift closure. The exception is cleared, so later JNI calls
+  /// are valid, and is passed to Java unchanged if it propagates back out
+  /// through ``throwSwiftErrorAsJava(_:)``.
+  public func rethrowPendingJavaException() throws {
+    guard let exception = interface.ExceptionOccurred(self) else {
+      return
+    }
+    interface.ExceptionClear(self)
+    defer { interface.DeleteLocalRef(self, exception) }
+    throw Throwable(javaThis: exception, environment: self)
+  }
+
   /// Throw the given Swift error as a Java exception.
   public func throwSwiftErrorAsJava(_ error: any Error) {
     guard let throwable = makeJavaThrowable(for: error) else {
