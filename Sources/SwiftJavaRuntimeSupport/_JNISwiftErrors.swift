@@ -93,7 +93,6 @@ extension JNIEnvironment {
       return
     }
     interface.ExceptionClear(self)
-    defer { interface.DeleteLocalRef(self, exception) }
     throw Throwable(javaThis: exception, environment: self)
   }
 
