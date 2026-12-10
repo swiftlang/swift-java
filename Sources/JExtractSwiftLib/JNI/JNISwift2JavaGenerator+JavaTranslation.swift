@@ -73,9 +73,11 @@ extension JNISwift2JavaGenerator {
       return false
     }
 
-    self.logger.warning(
-      "Skipping setter for '\(decl.swiftDecl.qualifiedNameForDebug)': actor-isolated state cannot be mutated from outside the actor. Expose an isolated method that performs the mutation instead."
-    )
+    if skippedActorIsolatedSetters.insert(decl).inserted {
+      self.logger.warning(
+        "Skipping setter for '\(decl.swiftDecl.qualifiedNameForDebug)': actor-isolated state cannot be mutated from outside the actor. Expose an isolated method that performs the mutation instead."
+      )
+    }
     return true
   }
 
