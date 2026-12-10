@@ -354,7 +354,8 @@ struct KnownJavaFunctionalInterface: Sendable {
   }
 
   static func find(_ functionType: JNISwift2JavaGenerator.TranslatedFunctionType) -> KnownJavaFunctionalInterface? {
-    if functionType.isEscaping {
+    // Throwing closures get a generated interface whose `apply` declares `throws Exception`.
+    if functionType.isEscaping || functionType.swiftType.isThrowing {
       return nil
     }
     return find(parameters: functionType.parameters, result: functionType.result)

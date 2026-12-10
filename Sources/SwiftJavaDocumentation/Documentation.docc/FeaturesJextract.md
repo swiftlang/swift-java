@@ -931,6 +931,33 @@ The closure is stored on the Swift side and can be triggered multiple times.
    }
 }
 
+#### Throwing closures
+
+Closures declared `throws`, escaping or not, are supported in JNI mode.
+The generated Java functional interface declares `throws Exception`, so a Java
+implementation can throw any exception, checked or unchecked. It is never mapped to a
+`java.util.function` interface, since those can't throw checked exceptions.
+
+When the Java implementation throws, Swift receives the exception as a `Throwable`
+error. If the Swift function lets that error propagate, the Java caller gets the
+original exception object back, not a wrapper. If Swift catches the error,
+nothing reaches the Java caller.
+
+@TabNavigator {
+   @Tab("Swift") {
+      @Snippet(path: "Snippets/ThrowingClosuresSwift.swift", slice: "throwingClosureDefinition")
+   }
+   @Tab("Java (JNI)") {
+      @Snippet(path: "Snippets/ThrowingClosuresJavaJNI", slice: "throwingClosureUsageJava")
+   }
+   @Tab("Java (FFM): not supported") {
+      @Snippet(path: "Snippets/NotSupportedYetJavaFFM", slice: "notSupportedYet")
+   }
+}
+
+> Note: Closures with a typed `throws(E)` clause are not exported, since the
+> Java exception is rethrown as a `Throwable` rather than `E`.
+
 ### Type extensions
 
 Swift type extensions (e.g. `extension String { ... }`) are supported in both modes.

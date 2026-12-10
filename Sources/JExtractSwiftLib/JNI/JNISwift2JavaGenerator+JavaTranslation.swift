@@ -760,8 +760,10 @@ extension JNISwift2JavaGenerator {
       parentName: SwiftQualifiedTypeName,
       parameterAnnotations: [JavaAnnotation]
     ) -> TranslatedParameter {
+      // Known `java.util.function` interfaces can't throw checked exceptions,
+      // so throwing closures always get a generated interface.
       let interfacejavaType =
-        if let known = KnownJavaFunctionalInterface.find(functionType) {
+        if !functionType.isThrowing, let known = KnownJavaFunctionalInterface.find(functionType) {
           known.javaType
         } else {
           JavaType.class(
