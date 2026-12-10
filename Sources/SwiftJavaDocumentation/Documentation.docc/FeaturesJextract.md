@@ -185,6 +185,12 @@ try {
 Stored `var` and `let` properties are imported as getter/setter methods.
 Properties with `willSet` and `didSet` observers work transparently.
 
+In JNI mode, an actor-isolated property of an `actor` is imported with only an
+asynchronous getter returning a `CompletableFuture`. Swift does not allow
+actor-isolated state to be mutated from outside the actor, so no setter is
+generated. Expose an isolated method that performs the mutation instead.
+`nonisolated(unsafe)` properties keep their synchronous getter and setter.
+
 ### private(set) properties
 
 In JNI mode, properties declared `public private(set) var` are imported with
