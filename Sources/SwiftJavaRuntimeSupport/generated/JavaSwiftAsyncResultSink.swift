@@ -3,10 +3,7 @@ import SwiftJava
 import SwiftJavaJNICore
 
 @JavaClass("org.swift.swiftkit.core.SwiftAsyncResultSink")
-open class JavaSwiftAsyncResultSink<
-  JavaSwiftAsyncResultSink_S: AnyJavaObject,
-  JavaSwiftAsyncResultSink_T: AnyJavaObject
->: JavaObject {
+open class JavaSwiftAsyncResultSink<JavaSwiftAsyncResultSink_S: AnyJavaObject, JavaSwiftAsyncResultSink_T: AnyJavaObject>: JavaObject {
   public typealias S = JavaSwiftAsyncResultSink_S
 
   public typealias T = JavaSwiftAsyncResultSink_T
