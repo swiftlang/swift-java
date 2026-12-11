@@ -6,9 +6,14 @@ permissions:
 on:
   pull_request:
     types: [opened, reopened, synchronize]
+  # publish.yml runs the tests before it builds and publishes anything.
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # When called from publish.yml, `github.workflow` is the caller's name. The
+  # `tests-` prefix keeps this group distinct from publish.yml's own group, which
+  # GitHub would otherwise cancel as a deadlock.
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -89,7 +94,7 @@ jobs:
 
   test-java-macos:
     name: Test (Java) (${{ matrix.os_version }} swift:${{ matrix.swift_version }} jdk:${{matrix.jdk_vendor}})
-    runs-on: [self-hosted, macos, tahoe, ARM64]
+    runs-on: [self-hosted, macos, goldengate, ARM64]
     strategy:
       fail-fast: true
       matrix:
@@ -206,11 +211,11 @@ jobs:
 
   test-swift-macos:
     name: Test (Swift) (${{ matrix.os_version }} swift:${{ matrix.swift_version }} jdk:${{matrix.jdk_vendor}})
-    runs-on: [self-hosted, macos, tahoe, ARM64]
+    runs-on: [self-hosted, macos, goldengate, ARM64]
     strategy:
       fail-fast: false
       matrix:
-        swift_version: ['6.3']
+        swift_version: ['6.4.2']
         os_version: ['macos']
         jdk_vendor: ['corretto']
     env:
@@ -311,11 +316,11 @@ jobs:
 
   verify-samples-macos:
     name: Sample ${{ matrix.sample_app }} (${{ matrix.os_version }} swift:${{ matrix.swift_version }} jdk:${{matrix.jdk_vendor}})
-    runs-on: [self-hosted, macos, tahoe, ARM64]
+    runs-on: [self-hosted, macos, goldengate, ARM64]
     strategy:
       fail-fast: false
       matrix:
-        swift_version: ['6.3']  # no nightly testing on macOS
+        swift_version: ['6.4.2']  # no nightly testing on macOS
         os_version: ['macos']
         jdk_vendor: ['corretto']
         sample_app: [  # TODO: use a reusable-workflow to generate those names

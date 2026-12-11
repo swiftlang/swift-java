@@ -40,26 +40,88 @@ E.g sdkman install command:
 sdk install java 25.0.1-amzn
 ```
 
-## Self-publish supporting Java libraries
+## Consuming the Java libraries
 
-swift-java relies on supporting libraries that are under active development and not yet published to Maven Central. To use the project, you'll need to self-publish these libraries locally so your Java project can depend on them.
-
-To publish the libraries to your local maven repository (`$HOME/.m2`), run this in `swift-java/`:
-
-```bash
-./gradlew publishToMavenLocal
-```
-
-To consume these libraries in your Java project built using Gradle, include the local repository in the repositories to resolve dependencies from:
+swift-java's supporting Java libraries are published to Maven Central as
+`org.swift.swiftjava:swiftkit-core` (JNI mode) and `org.swift.swiftjava:swiftkit-ffm`
+(FFM mode), together with `org.swift.swiftjava:swiftkit-native`, which ships the
+Swift libraries they load at runtime as one classifier jar per platform:
 
 ```kotlin
 repositories {
     mavenLocal()
     mavenCentral()
 }
+
+dependencies {
+    implementation("org.swift.swiftjava:swiftkit-core:<version>")
+    runtimeOnly("org.swift.swiftjava:swiftkit-native:<version>:osx-aarch_64")
+}
 ```
 
-We anticipate simplifying this in the future.
+Rather than hardcoding the classifier, you can let the
+[osdetector Gradle plugin](https://github.com/google/osdetector-gradle-plugin)
+pick the one for the machine running the build. On macOS that is exactly
+`osdetector.classifier` (`osx-aarch_64`). On Linux the classifier also names the
+Ubuntu release and the Swift version, which osdetector can't detect, so you
+state the Swift version yourself:
+
+```kotlin
+plugins {
+    id("com.google.osdetector") version "1.7.3"
+}
+
+val swiftVersion = "6.3" // the Swift runtime installed where the application runs
+
+// `osx-aarch_64`, or on Linux e.g. `ubuntu24.04-swift_6.3-x86_64`
+val swiftkitNativeClassifier =
+    if (osdetector.os == "linux") {
+        "${osdetector.release.id}${osdetector.release.version}-swift_$swiftVersion-${osdetector.arch}"
+    } else {
+        osdetector.classifier
+    }
+
+dependencies {
+    implementation("org.swift.swiftjava:swiftkit-core:<version>")
+    runtimeOnly("org.swift.swiftjava:swiftkit-native:<version>:$swiftkitNativeClassifier")
+}
+```
+
+To use a `-SNAPSHOT` of `main`, add the snapshots repository and use a
+`-SNAPSHOT` version:
+
+```kotlin
+repositories {
+    mavenCentral()
+    maven("https://central.sonatype.com/repository/maven-snapshots/") {
+        mavenContent { snapshotsOnly() }
+    }
+}
+```
+
+With Maven, pick the classifier for your platform yourself:
+
+```xml
+<dependencies>
+  <dependency>
+    <groupId>org.swift.swiftjava</groupId>
+    <artifactId>swiftkit-core</artifactId>
+    <version>0.8.0</version>
+  </dependency>
+  <dependency>
+    <groupId>org.swift.swiftjava</groupId>
+    <artifactId>swiftkit-native</artifactId>
+    <version>0.8.0</version>
+    <classifier>ubuntu24.04-swift_6.3-x86_64</classifier>
+    <scope>runtime</scope>
+  </dependency>
+</dependencies>
+```
+
+The available classifiers are listed in [RELEASING.md](./RELEASING.md#java-artifacts).
+For `-SNAPSHOT`s with Maven, add
+`https://central.sonatype.com/repository/maven-snapshots/` as a repository with
+snapshots enabled.
 
 ## SwiftJava macros: calling Java from Swift
 
