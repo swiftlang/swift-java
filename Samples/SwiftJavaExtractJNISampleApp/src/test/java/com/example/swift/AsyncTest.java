@@ -19,7 +19,10 @@ import com.example.swift.MySwiftLibrary;
 import org.junit.jupiter.api.Test;
 import org.swift.swiftkit.core.SwiftArena;
 
+import java.lang.ref.WeakReference;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
@@ -97,5 +100,26 @@ public class AsyncTest {
     void asyncString() throws Exception {
         Future<String> future = MySwiftLibrary.asyncString("hey");
         assertEquals("hey", future.get());
+    }
+
+    /// The future is completed from a thread of Swift's cooperative pool, which never returns to Java.
+    /// Local refs made there must not keep the result alive until that thread detaches.
+    @Test
+    void asyncString_resultIsCollectable() throws Exception {
+        int count = 100;
+        List<WeakReference<String>> results = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            results.add(new WeakReference<>(MySwiftLibrary.asyncStringAfterSuspending("result " + i).get()));
+        }
+
+        long alive = count;
+        for (int attempt = 0; attempt < 10 && alive > 0; attempt++) {
+            System.gc();
+            Thread.sleep(50);
+            alive = results.stream().filter(ref -> ref.get() != null).count();
+        }
+
+        // The last results may still be referenced by a frame that is being popped.
+        assertTrue(alive <= 5, alive + " of " + count + " results are still reachable");
     }
 }

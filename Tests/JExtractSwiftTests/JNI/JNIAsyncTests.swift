@@ -258,8 +258,10 @@ struct JNIAsyncTests {
               }
               let swiftResult$ = await SwiftModule.async(i: Int64(fromJNI: i, in: environment))
               environment = try! JavaVirtualMachine.shared().environment()
-              let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(swiftResult$.getJNILocalRefValue(in: environment), in: environment)
-              _ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.CompletableFuture.complete, [JNITypes.objectValue(boxedResult$)])
+              try! environment.withLocalFrame {
+                let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(swiftResult$.getJNILocalRefValue(in: environment), in: environment)
+                _ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.CompletableFuture.complete, [JNITypes.objectValue(boxedResult$)])
+              }
             }
           }
           #endif // end of swift(>=6.2)
@@ -272,8 +274,10 @@ struct JNIAsyncTests {
               }
               let swiftResult$ = await SwiftModule.async(i: Int64(fromJNI: i, in: environment))
               environment = try! JavaVirtualMachine.shared().environment()
-              let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(swiftResult$.getJNILocalRefValue(in: environment), in: environment)
-              _ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.CompletableFuture.complete, [JNITypes.objectValue(boxedResult$)])
+              try! environment.withLocalFrame {
+                let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(swiftResult$.getJNILocalRefValue(in: environment), in: environment)
+                _ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.CompletableFuture.complete, [JNITypes.objectValue(boxedResult$)])
+              }
             }
           }
           return
@@ -351,11 +355,13 @@ struct JNIAsyncTests {
                 }
                 let swiftResult$ = await SwiftModule.async(c: c$.pointee)
                 environment = try! JavaVirtualMachine.shared().environment()
-                let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
-                result$.initialize(to: swiftResult$)
-                let resultBits$ = Int64(Int(bitPattern: result$))
-                let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(resultBits$.getJNILocalRefValue(in: environment), in: environment)
-                _ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.CompletableFuture.complete, [JNITypes.objectValue(boxedResult$)])
+                try! environment.withLocalFrame {
+                  let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
+                  result$.initialize(to: swiftResult$)
+                  let resultBits$ = Int64(Int(bitPattern: result$))
+                  let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(resultBits$.getJNILocalRefValue(in: environment), in: environment)
+                  _ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.CompletableFuture.complete, [JNITypes.objectValue(boxedResult$)])
+                }
               }
             }
           #endif
@@ -368,11 +374,13 @@ struct JNIAsyncTests {
               }
               let swiftResult$ = await SwiftModule.async(c: c$.pointee)
               environment = try! JavaVirtualMachine.shared().environment()
-              let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
-              result$.initialize(to: swiftResult$)
-              let resultBits$ = Int64(Int(bitPattern: result$))
-              let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(resultBits$.getJNILocalRefValue(in: environment), in: environment)
-              _ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.CompletableFuture.complete, [JNITypes.objectValue(boxedResult$)])
+              try! environment.withLocalFrame {
+                let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
+                result$.initialize(to: swiftResult$)
+                let resultBits$ = Int64(Int(bitPattern: result$))
+                let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(resultBits$.getJNILocalRefValue(in: environment), in: environment)
+                _ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.CompletableFuture.complete, [JNITypes.objectValue(boxedResult$)])
+              }
             }
           }
           return
@@ -539,8 +547,10 @@ struct JNIAsyncTests {
         """
         let swiftResult$ = await SwiftModule.\(functionName)()
         environment = try! JavaVirtualMachine.shared().environment()
-        ...
-        _ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.CompletableFuture.complete, [JNITypes.objectValue(nil)])
+        try! environment.withLocalFrame {
+          ...
+          _ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.CompletableFuture.complete, [JNITypes.objectValue(nil)])
+        }
         """
       ],
       notExpectedChunks: [
