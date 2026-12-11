@@ -301,10 +301,10 @@ jobs:
         continue-on-error: true
         with:
           path: Samples/${{ matrix.sample_app }}/.build
-          key: ${{ runner.os }}-${{ env.JNI_CORE_REVISION }}-swift${{ matrix.swift_version }}-sample-${{ matrix.sample_app }}-${{ hashFiles('Sources/**/*.swift', 'Plugins/**/*.swift', 'Package.swift', 'Package.resolved') }}
+          key: ${{ runner.os }}-swift${{ matrix.swift_version }}-sample-${{ matrix.sample_app }}-${{ hashFiles('Sources/**/*.swift', 'Plugins/**/*.swift', 'Package.swift', 'Package.resolved') }}
           restore-keys: |
-            ${{ runner.os }}-${{ env.JNI_CORE_REVISION }}-swift${{ matrix.swift_version }}-sample-${{ matrix.sample_app }}-
-            ${{ runner.os }}-${{ env.JNI_CORE_REVISION }}-swift${{ matrix.swift_version }}-sample-
+            ${{ runner.os }}-swift${{ matrix.swift_version }}-sample-${{ matrix.sample_app }}-
+            ${{ runner.os }}-swift${{ matrix.swift_version }}-sample-
       - name: "Verify sample: ${{ matrix.sample_app }}"
         run: .github/scripts/validate_sample.sh Samples/${{ matrix.sample_app }}
       - name: Verify JNI consumer with C++ interoperability
@@ -345,10 +345,10 @@ jobs:
         continue-on-error: true
         with:
           path: Samples/${{ matrix.sample_app }}/.build
-          key: ${{ runner.os }}-${{ env.JNI_CORE_REVISION }}-swift${{ matrix.swift_version }}-sample-${{ matrix.sample_app }}-${{ hashFiles('Sources/**/*.swift', 'Plugins/**/*.swift', 'Package.swift', 'Package.resolved') }}
+          key: ${{ runner.os }}-swift${{ matrix.swift_version }}-sample-${{ matrix.sample_app }}-${{ hashFiles('Sources/**/*.swift', 'Plugins/**/*.swift', 'Package.swift', 'Package.resolved') }}
           restore-keys: |
-            ${{ runner.os }}-${{ env.JNI_CORE_REVISION }}-swift${{ matrix.swift_version }}-sample-${{ matrix.sample_app }}-
-            ${{ runner.os }}-${{ env.JNI_CORE_REVISION }}-swift${{ matrix.swift_version }}-sample-
+            ${{ runner.os }}-swift${{ matrix.swift_version }}-sample-${{ matrix.sample_app }}-
+            ${{ runner.os }}-swift${{ matrix.swift_version }}-sample-
       - name: "Verify sample ${{ matrix.sample_app }}"
         run: .github/scripts/validate_sample.sh Samples/${{ matrix.sample_app }}
       - name: Verify JNI consumer with C++ interoperability

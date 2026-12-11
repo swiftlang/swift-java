@@ -7,11 +7,6 @@ runs:
     - name: Check Swift version
       shell: bash
       run: swift -version
-    - name: Identify JNI Core revision for SwiftPM build caches
-      shell: bash
-      run: |
-        revision=$(git ls-remote --exit-code https://github.com/swiftlang/swift-java-jni-core.git refs/heads/main | cut -f1)
-        echo "JNI_CORE_REVISION=$revision" >> "$GITHUB_ENV"
     - name: Set up JDK ${{ matrix.jdk_version }}
       uses: actions/setup-java@v5
       with:

@@ -30,6 +30,6 @@ runs:
       continue-on-error: true
       with:
         path: ${{ inputs.path }}
-        key: ${{ runner.os }}-${{ env.JNI_CORE_REVISION }}-swift${{ inputs.swift-version }}-${{ inputs.os-version }}-build-${{ inputs.tag }}-${{ hashFiles(inputs.hash-files) }}
+        key: ${{ runner.os }}-swift${{ inputs.swift-version }}-${{ inputs.os-version }}-build-${{ inputs.tag }}-${{ hashFiles(inputs.hash-files) }}
         restore-keys: |
-          ${{ runner.os }}-${{ env.JNI_CORE_REVISION }}-swift${{ inputs.swift-version }}-${{ inputs.os-version }}-build-${{ inputs.tag }}-
+          ${{ runner.os }}-swift${{ inputs.swift-version }}-${{ inputs.os-version }}-build-${{ inputs.tag }}-
