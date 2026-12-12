@@ -90,4 +90,26 @@ public class IsolatedTest {
             assertEquals("Counter", label);
         }
     }
+
+    @Test
+    void isolatedStoredPropertyHasAsyncGetterOnly() throws Exception {
+        try (var arena = SwiftArena.ofConfined()) {
+            Counter counter = Counter.init(arena);
+
+            Future<Long> step = counter.getStep();
+            assertEquals(1, step.get());
+
+            // The property is mutated through an isolated method, since Swift cannot set it from outside the actor.
+            counter.changeStep(5).get();
+            assertEquals(5, counter.getStep().get());
+            assertEquals(5, counter.incrementByStep().get());
+        }
+    }
+
+    @Test
+    void isolatedStoredPropertyHasNoJavaSetter() {
+        boolean hasSetter = java.util.Arrays.stream(Counter.class.getMethods())
+            .anyMatch(m -> m.getName().equals("setStep"));
+        assertFalse(hasSetter, "actor-isolated 'step' must not get a Java setter");
+    }
 }

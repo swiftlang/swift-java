@@ -365,6 +365,12 @@ extension JNISwift2JavaGenerator {
       methodName: String,
       parentName: SwiftQualifiedTypeName
     ) throws -> NativeParameter {
+      // A Java exception thrown by the closure is rethrown in Swift as a `Throwable`,
+      // which can't satisfy a typed `throws(E)` clause.
+      if functionType.isTypedThrowing {
+        throw JavaTranslationError.unsupportedSwiftType(swiftType)
+      }
+
       // @Sendable is not supported yet as "environment" is later captured inside the closure.
       if functionType.isEscaping {
         // For escaping closures we e need to create a Swift wrapper around
@@ -427,8 +433,9 @@ extension JNISwift2JavaGenerator {
       }
 
       let result = try translateClosureResult(functionType.resultType)
+      // Throwing closures always get a generated interface whose `apply` declares `throws Exception`.
       let interfaceJavaType =
-        if let known = KnownJavaFunctionalInterface.find(functionType) {
+        if !functionType.isThrowing, let known = KnownJavaFunctionalInterface.find(functionType) {
           known.javaType
         } else {
           JavaType.class(
@@ -446,7 +453,8 @@ extension JNISwift2JavaGenerator {
         ],
         conversion: .closureLowering(
           parameters: parameters,
-          result: result
+          result: result,
+          isThrowing: functionType.isThrowing
         ),
         indirectConversion: nil,
         conversionCheck: nil
@@ -1374,7 +1382,9 @@ extension JNISwift2JavaGenerator {
     /// of the `Unsafe(Mutable)Pointer` types in Swift.
     indirect case pointee(NativeSwiftConversionStep)
 
-    indirect case closureLowering(parameters: [NativeParameter], result: NativeResult)
+    /// Non-escaping closure lowering. When `isThrowing`, a Java exception thrown by the
+    /// upcall is rethrown in Swift as a `Throwable`.
+    indirect case closureLowering(parameters: [NativeParameter], result: NativeResult, isThrowing: Bool)
 
     /// Escaping closure lowering using the protocol infrastructure.
     /// This uses UpcallConversionStep for full support of optionals, arrays, custom types, etc.
@@ -1524,8 +1534,8 @@ extension JNISwift2JavaGenerator {
           let typeMetadataVariableName = "\(inner)typeMetadata$"
           printer.print(
             """
-            let \(pointerVariableName) = environment.interface.CallLongMethodA(environment, \(inner), _JNIMethodIDCache.JNISwiftInstance.memoryAddress, [])
-            let \(typeMetadataVariableName) = environment.interface.CallLongMethodA(environment, \(inner), _JNIMethodIDCache.JNISwiftInstance.typeMetadataAddress, [])
+            let \(pointerVariableName) = environment.swiftInterface.CallLongMethodA(environment, \(inner), _JNIMethodIDCache.JNISwiftInstance.memoryAddress, [])
+            let \(typeMetadataVariableName) = environment.swiftInterface.CallLongMethodA(environment, \(inner), _JNIMethodIDCache.JNISwiftInstance.typeMetadataAddress, [])
             """
           )
           let existentialName = NativeSwiftConversionStep.extractSwiftProtocolValue(
@@ -1542,7 +1552,7 @@ extension JNISwift2JavaGenerator {
         // or if its a custom class implementing the interface.
         if allowsJavaImplementations {
           printer.printBraceBlock(
-            "if environment.interface.IsInstanceOf(environment, \(inner), _JNIMethodIDCache.JNISwiftInstance.class) != 0"
+            "if environment.swiftInterface.IsInstanceOf(environment, \(inner), _JNIMethodIDCache.JNISwiftInstance.class) != 0"
           ) { printer in
             printStandardJExtractBlock(&printer)
           }
@@ -1673,7 +1683,7 @@ extension JNISwift2JavaGenerator {
         let inner = inner.render(&printer, placeholder)
         return "\(inner).pointee"
 
-      case .closureLowering(let parameters, let nativeResult):
+      case .closureLowering(let parameters, let nativeResult, let isThrowing):
         var printer = SwiftPrinter()
 
         let methodSignature = MethodSignature(
@@ -1700,7 +1710,7 @@ extension JNISwift2JavaGenerator {
 
 
         let methodName =
-          if let known = KnownJavaFunctionalInterface.find(methodSignature) {
+          if !isThrowing, let known = KnownJavaFunctionalInterface.find(methodSignature) {
             known.method
           } else {
             "apply"
@@ -1708,21 +1718,36 @@ extension JNISwift2JavaGenerator {
 
         printer.print(
           """
-          let class$ = environment.interface.GetObjectClass(environment, \(placeholder))
-          let methodID$ = environment.interface.GetMethodID(environment, class$, "\(methodName)", "\(methodSignature.mangledName)")!
-          environment.interface.DeleteLocalRef(environment, class$)
-          let arguments$: [jvalue] = [\(arguments.joined(separator: .comma))]
+          let class$ = environment.swiftInterface.GetObjectClass(environment, \(placeholder))
+          let methodID$ = environment.swiftInterface.GetMethodID(environment, class$, "\(methodName)", "\(methodSignature.mangledName)")!
+          environment.swiftInterface.DeleteLocalRef(environment, class$)
+          let arguments$: [JNITypes.jvalue] = [\(arguments.joined(separator: .comma))]
           """
         )
 
         let upcall =
-          "environment.interface.\(nativeResult.javaType.jniCallMethodAName)(environment, \(placeholder), methodID$, arguments$)"
-        let result = nativeResult.conversion.render(&printer, upcall)
+          "environment.swiftInterface.\(nativeResult.javaType.jniCallMethodAName)(environment, \(placeholder), methodID$, arguments$)"
 
-        if nativeResult.javaType.isVoid {
-          printer.print(result)
+        if isThrowing {
+          // Check for a pending Java exception before converting the result,
+          // since the conversion may itself call into JNI.
+          if nativeResult.javaType.isVoid {
+            printer.print(upcall)
+            printer.print("try environment.rethrowPendingJavaException()")
+          } else {
+            printer.print("let upcallResult$ = \(upcall)")
+            printer.print("try environment.rethrowPendingJavaException()")
+            let result = nativeResult.conversion.render(&printer, "upcallResult$")
+            printer.print("return \(result)")
+          }
         } else {
-          printer.print("return \(result)")
+          let result = nativeResult.conversion.render(&printer, upcall)
+
+          if nativeResult.javaType.isVoid {
+            printer.print(result)
+          } else {
+            printer.print("return \(result)")
+          }
         }
 
         printer.outdent()
@@ -1755,7 +1780,10 @@ extension JNISwift2JavaGenerator {
         // Note: The Java interface is synchronous even for async closures.
         // The async nature is on the Swift side, inferred from the expected type.
         var resultPrinter = SwiftPrinter()
-        let upcallExpr = "\(javaInterfaceVar).apply(\(upcallArguments.joined(separator: .comma)))"
+        // For throwing closures the wrap-java `apply` is declared `throws`, so a Java
+        // exception from the upcall is rethrown in Swift as a `Throwable`.
+        let tryKeyword = fn.isThrowing ? "try " : ""
+        let upcallExpr = "\(tryKeyword)\(javaInterfaceVar).apply(\(upcallArguments.joined(separator: .comma)))"
         let resultConverted = syntheticFunction.resultConversion.render(&resultPrinter, upcallExpr)
         let resultPrefix = resultPrinter.finalize()
 
@@ -1824,7 +1852,7 @@ extension JNISwift2JavaGenerator {
         let discriminatorParameterName
       ):
         if !returnType.isVoid {
-          printer.print("let \(resultName): \(returnType.jniTypeName)")
+          printer.print("let \(resultName): \(returnType.swiftJNITypeName)")
         }
         printer.printIfBlock("let innerResult$ = \(placeholder)") { printer in
           let inner = inner.render(&printer, "innerResult$")
@@ -1834,7 +1862,7 @@ extension JNISwift2JavaGenerator {
           printer.print(
             """
             var flag$ = Int8(1)
-            environment.interface.SetByteArrayRegion(environment, \(discriminatorParameterName), 0, 1, &flag$)
+            environment.swiftInterface.SetByteArrayRegion(environment, \(discriminatorParameterName), 0, 1, &flag$)
             """
           )
         }
@@ -1845,7 +1873,7 @@ extension JNISwift2JavaGenerator {
           printer.print(
             """
             var flag$ = Int8(0)
-            environment.interface.SetByteArrayRegion(environment, \(discriminatorParameterName), 0, 1, &flag$)
+            environment.swiftInterface.SetByteArrayRegion(environment, \(discriminatorParameterName), 0, 1, &flag$)
             """
           )
         }
@@ -1860,10 +1888,10 @@ extension JNISwift2JavaGenerator {
         printer.printBraceBlock("do") { printer in
           printer.print(
             """
-            environment.interface.SetLongField(environment, \(outArgumentName), _JNIMethodIDCache._OutSwiftGenericInstance.selfPointer, \(inner))
+            environment.swiftInterface.SetLongField(environment, \(outArgumentName), _JNIMethodIDCache._OutSwiftGenericInstance.selfPointer, \(inner))
             let metadataPointer = unsafeBitCast(\(swiftFunctionResultType).self, to: UnsafeRawPointer.self)
             let metadataPointerBits$ = Int64(Int(bitPattern: metadataPointer))
-            environment.interface.SetLongField(environment, \(outArgumentName), _JNIMethodIDCache._OutSwiftGenericInstance.selfTypePointer, metadataPointerBits$.getJNIValue(in: environment))
+            environment.swiftInterface.SetLongField(environment, \(outArgumentName), _JNIMethodIDCache._OutSwiftGenericInstance.selfTypePointer, metadataPointerBits$.getJNIValue(in: environment))
             """
           )
         }
@@ -1875,8 +1903,8 @@ extension JNISwift2JavaGenerator {
           printer.print(
             """
             let (selfPointerBits$, selfTypePointerBits$) = \(boxed)
-            environment.interface.SetLongField(environment, \(outArgumentName), _JNIMethodIDCache._OutSwiftGenericInstance.selfPointer, selfPointerBits$.getJNIValue(in: environment))
-            environment.interface.SetLongField(environment, \(outArgumentName), _JNIMethodIDCache._OutSwiftGenericInstance.selfTypePointer, selfTypePointerBits$.getJNIValue(in: environment))
+            environment.swiftInterface.SetLongField(environment, \(outArgumentName), _JNIMethodIDCache._OutSwiftGenericInstance.selfPointer, selfPointerBits$.getJNIValue(in: environment))
+            environment.swiftInterface.SetLongField(environment, \(outArgumentName), _JNIMethodIDCache._OutSwiftGenericInstance.selfTypePointer, selfTypePointerBits$.getJNIValue(in: environment))
             """
           )
         }
@@ -1949,22 +1977,21 @@ extension JNISwift2JavaGenerator {
         // Global ref all indirect returns
         for outParameter in nativeFunctionSignature.result.outParameters {
           printer.print(
-            "nonisolated(unsafe) let \(outParameter.name) = environment.interface.NewGlobalRef(environment, \(outParameter.name))"
+            "nonisolated(unsafe) let \(outParameter.name) = environment.swiftInterface.NewGlobalRef(environment, \(outParameter.name))"
           )
           globalRefs.append(outParameter.name)
         }
 
         // We also need to global ref any objects passed in
         for parameter in nativeFunctionSignature.parameters.flatMap(\.parameters) where !parameter.type.isPrimitive {
-          printer.print("nonisolated(unsafe) let \(parameter.name) = environment.interface.NewGlobalRef(environment, \(parameter.name))")
+          printer.print("nonisolated(unsafe) let \(parameter.name) = environment.swiftInterface.NewGlobalRef(environment, \(parameter.name))")
           globalRefs.append(parameter.name)
         }
-
         let receiverInit =
           if cancellable {
             "SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: \(resultParameter)!, environment: environment)"
           } else {
-            "environment.interface.NewGlobalRef(environment, \(resultParameter))"
+            "environment.swiftInterface.NewGlobalRef(environment, \(resultParameter))"
           }
         printer.print("nonisolated(unsafe) let \(receiver) = \(receiverInit)")
 
@@ -2007,32 +2034,39 @@ extension JNISwift2JavaGenerator {
             printer.print("if \(receiver).isDone() { return }")
           }
 
-          let result: String
-          if isVoid {
-            result = "nil"
-          } else {
-            let inner = nativeFunctionSignature.result.conversion.render(&printer, "swiftResult$")
-            if nativeFunctionSignature.result.javaType.isVoid {
-              // The result was written to the out parameters.
-              result = "nil"
-            } else if nativeFunctionSignature.result.javaType.requiresBoxing {
+          func printComplete(_ printer: inout SwiftPrinter, _ result: String) {
+            if cancellable {
               printer.print(
-                "let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(\(inner), in: environment)"
+                "\(receiver).complete(Optional<SwiftJava.JavaObject>(fromJNI: \(result), in: environment))"
               )
-              result = "boxedResult$"
             } else {
-              result = inner
+              printer.print(
+                "_ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.SimpleCompletableFuture.complete, [JNITypes.objectValue(\(result))])"
+              )
             }
           }
 
-          if cancellable {
-            printer.print(
-              "\(receiver).complete(Optional<SwiftJava.JavaObject>(fromJNI: \(result), in: environment))"
-            )
+          if isVoid {
+            printComplete(&printer, "nil")
           } else {
-            printer.print(
-              "_ = environment.interface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.SimpleCompletableFuture.complete, [jvalue(l: \(result))])"
-            )
+            // This runs on a thread of Swift's cooperative pool, which never returns to Java, so without
+            // a frame of their own the local refs made here would live until the thread detaches.
+            printer.printBraceBlock("try! environment.withLocalFrame") { printer in
+              let inner = nativeFunctionSignature.result.conversion.render(&printer, "swiftResult$")
+              let result: String
+              if nativeFunctionSignature.result.javaType.isVoid {
+                // The result was written to the out parameters.
+                result = "nil"
+              } else if nativeFunctionSignature.result.javaType.requiresBoxing {
+                printer.print(
+                  "let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(\(inner), in: environment)"
+                )
+                result = "boxedResult$"
+              } else {
+                result = inner
+              }
+              printComplete(&printer, result)
+            }
           }
         }
 
@@ -2045,7 +2079,7 @@ extension JNISwift2JavaGenerator {
               // Defer might run on any thread, so we need to reattach.
               printer.print("let deferEnvironment = try! JavaVirtualMachine.shared().environment()")
               for globalRef in globalRefs {
-                printer.print("deferEnvironment.interface.DeleteGlobalRef(deferEnvironment, \(globalRef))")
+                printer.print("deferEnvironment.swiftInterface.DeleteGlobalRef(deferEnvironment, \(globalRef))")
               }
             }
           }
@@ -2133,9 +2167,9 @@ extension JNISwift2JavaGenerator {
         let releaseMode = mutable ? "0" : "jint(JNI_ABORT)"
         printer.print(
           """
-          let \(countVar) = Int(environment.interface.GetArrayLength(environment, \(inner)))
-          let \(ptrVar) = environment.interface.GetByteArrayElements(environment, \(inner), nil)!
-          defer { environment.interface.ReleaseByteArrayElements(environment, \(inner), \(ptrVar), \(releaseMode)) }
+          let \(countVar) = Int(environment.swiftInterface.GetArrayLength(environment, \(inner)))
+          let \(ptrVar) = environment.swiftInterface.GetByteArrayElements(environment, \(inner), nil)!
+          defer { environment.swiftInterface.ReleaseByteArrayElements(environment, \(inner), \(ptrVar), \(releaseMode)) }
           let \(rbpVar) = \(bufferPointerType)(start: \(ptrVar), count: \(countVar))
           """
         )
@@ -2164,12 +2198,12 @@ extension JNISwift2JavaGenerator {
             let setMethodName = element.javaType.jniSetArrayRegionMethodName
             printer.print("var element_\(element.index)_jni$ = \(converted)")
             printer.print(
-              "environment.interface.\(setMethodName)(environment, \(element.outParamName), 0, 1, &element_\(element.index)_jni$)"
+              "environment.swiftInterface.\(setMethodName)(environment, \(element.outParamName), 0, 1, &element_\(element.index)_jni$)"
             )
           case .class, .array:
             printer.print("let element_\(element.index)_jni$ = \(converted)")
             printer.print(
-              "environment.interface.SetObjectArrayElement(environment, \(element.outParamName), 0, element_\(element.index)_jni$)"
+              "environment.swiftInterface.SetObjectArrayElement(environment, \(element.outParamName), 0, element_\(element.index)_jni$)"
             )
           }
         }

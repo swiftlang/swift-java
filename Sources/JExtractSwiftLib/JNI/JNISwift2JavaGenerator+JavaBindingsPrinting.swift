@@ -835,6 +835,9 @@ extension JNISwift2JavaGenerator {
     let apiParams = functionType.parameters.map({ $0.parameter.renderParameter() })
     let arguments = functionType.parameters.map(\.parameter.name).joined(separator: .comma)
     let returnKeyword = functionType.result.javaType.isVoid ? "" : "return "
+    // A throwing Swift closure lets the Java implementation throw any exception, which
+    // Swift receives as a `Throwable` error.
+    let throwsClause = functionType.swiftType.isThrowing ? " throws Exception" : ""
 
     printer.printJavadocComment(
       """
@@ -848,9 +851,9 @@ extension JNISwift2JavaGenerator {
       """
       @FunctionalInterface
       public interface \(functionType.name) {
-        \(functionType.result.javaType) apply(\(apiParams.joined(separator: .comma)));
+        \(functionType.result.javaType) apply(\(apiParams.joined(separator: .comma)))\(throwsClause);
 
-        default \(functionType.result.javaType) invoke(\(apiParams.joined(separator: .comma))) {
+        default \(functionType.result.javaType) invoke(\(apiParams.joined(separator: .comma)))\(throwsClause) {
           \(returnKeyword)apply(\(arguments));
         }
       }

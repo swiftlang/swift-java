@@ -6,9 +6,14 @@ permissions:
 on:
   pull_request:
     types: [opened, reopened, synchronize]
+  # publish.yml runs the tests before it builds and publishes anything.
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # When called from publish.yml, `github.workflow` is the caller's name. The
+  # `tests-` prefix keeps this group distinct from publish.yml's own group, which
+  # GitHub would otherwise cancel as a deadlock.
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -42,18 +47,6 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Prepare CI Environment
         uses: ./.github/actions/prepare_env
-      - name: Cache .build
-        uses: ./.github/actions/cache_swiftpm_build
-        with:
-          path: .build
-          tag: docs
-          swift-version: ${{ matrix.swift_version }}
-          os-version: ${{ matrix.os_version }}
-          hash-files: |
-            Package.swift
-            Package.resolved
-            Sources/**/*.swift
-            Plugins/**/*.swift
       - name: Swift Build
         run: swift build
       - name: Run documentation check
@@ -150,18 +143,6 @@ jobs:
         uses: ./.github/actions/prepare_env
       - name: Install jemalloc
         run: apt-get update && apt-get install -y libjemalloc-dev
-      - name: Cache Benchmarks/.build
-        uses: ./.github/actions/cache_swiftpm_build
-        with:
-          path: Benchmarks/.build
-          tag: benchmarks
-          swift-version: ${{ matrix.swift_version }}
-          os-version: ${{ matrix.os_version }}
-          hash-files: |
-            Benchmarks/Package.swift
-            Benchmarks/Package.resolved
-            Benchmarks/Benchmarks/**/*.swift
-            Benchmarks/Sources/**/*.swift
       - name: Swift Benchmarks
         run: swift package --package-path Benchmarks/ benchmark
 
@@ -184,19 +165,6 @@ jobs:
       - uses: actions/checkout@v7
       - name: Prepare CI Environment
         uses: ./.github/actions/prepare_env
-      - name: Cache .build
-        uses: ./.github/actions/cache_swiftpm_build
-        with:
-          path: .build
-          tag: test
-          swift-version: ${{ matrix.swift_version }}
-          os-version: ${{ matrix.os_version }}
-          hash-files: |
-            Package.swift
-            Package.resolved
-            Sources/**/*.swift
-            Plugins/**/*.swift
-            Tests/**/*.swift
       - name: Swift Build
         run: swift build --build-tests --disable-sandbox --disable-experimental-prebuilts  # FIXME: until prebuilt swift-syntax isn't broken on 6.2 anymore: https://github.com/swiftlang/swift-java/issues/418
       - name: Swift Test (XCTest)
@@ -258,6 +226,12 @@ jobs:
           perl -pi -e "s#(download_and_extract_toolchain \".ANDROID_SDK_TAG\"\))#\1\n        PATH=\\\$(dirname \\\$SWIFT_EXECUTABLE_FOR_ANDROID_SDK):\\\$PATH\n        echo \"path is now \\\$PATH\"#" install-and-build-with-sdk.sh
           chmod 500 install-and-build-with-sdk.sh
           ./install-and-build-with-sdk.sh --android --build-command="swift build" --android-sdk-triple="${{ matrix.sdk_triple }}" --android-ndk-version="${{ matrix.ndk_version }}" ${{ matrix.swift_version }}
+      - name: Verify Android JNI consumer with C++ interoperability
+        if: matrix.sdk_triple == 'aarch64-unknown-linux-android28' && matrix.ndk_version == 'r27d'
+        working-directory: Samples/SwiftJavaExtractJNISampleApp
+        env:
+          SWIFT_JAVA_CXX_INTEROP: '1'
+        run: ./install-and-build-with-sdk.sh --android --build-command="swift build" --android-sdk-triple="${{ matrix.sdk_triple }}" --android-ndk-version="${{ matrix.ndk_version }}" ${{ matrix.swift_version }}
 
   verify-samples:
     name: Sample ${{ matrix.sample_app }} (${{ matrix.os_version }} swift:${{ matrix.swift_version }} jdk:${{matrix.jdk_vendor}})
@@ -285,16 +259,12 @@ jobs:
       - uses: actions/checkout@v7
       - name: Prepare CI Environment
         uses: ./.github/actions/prepare_env
-      - name: Cache sample .build
-        uses: actions/cache@v6
-        continue-on-error: true
-        with:
-          path: Samples/${{ matrix.sample_app }}/.build
-          key: ${{ runner.os }}-swift${{ matrix.swift_version }}-sample-${{ matrix.sample_app }}-${{ hashFiles('Sources/**/*.swift', 'Plugins/**/*.swift', 'Package.swift', 'Package.resolved') }}
-          restore-keys: |
-            ${{ runner.os }}-swift${{ matrix.swift_version }}-sample-${{ matrix.sample_app }}-
-            ${{ runner.os }}-swift${{ matrix.swift_version }}-sample-
       - name: "Verify sample: ${{ matrix.sample_app }}"
+        run: .github/scripts/validate_sample.sh Samples/${{ matrix.sample_app }}
+      - name: Verify JNI consumer with C++ interoperability
+        if: (matrix.sample_app == 'JavaKitSampleApp' || matrix.sample_app == 'SwiftJavaExtractJNISampleApp')
+        env:
+          SWIFT_JAVA_CXX_INTEROP: '1'
         run: .github/scripts/validate_sample.sh Samples/${{ matrix.sample_app }}
 
 
@@ -324,16 +294,12 @@ jobs:
         run: ./.github/scripts/install_swiftly.sh
         env:
           SWIFT_VERSION: "${{ matrix.swift_version }}"
-      - name: Cache sample .build
-        uses: actions/cache@v6
-        continue-on-error: true
-        with:
-          path: Samples/${{ matrix.sample_app }}/.build
-          key: ${{ runner.os }}-swift${{ matrix.swift_version }}-sample-${{ matrix.sample_app }}-${{ hashFiles('Sources/**/*.swift', 'Plugins/**/*.swift', 'Package.swift', 'Package.resolved') }}
-          restore-keys: |
-            ${{ runner.os }}-swift${{ matrix.swift_version }}-sample-${{ matrix.sample_app }}-
-            ${{ runner.os }}-swift${{ matrix.swift_version }}-sample-
       - name: "Verify sample ${{ matrix.sample_app }}"
+        run: .github/scripts/validate_sample.sh Samples/${{ matrix.sample_app }}
+      - name: Verify JNI consumer with C++ interoperability
+        if: (matrix.sample_app == 'JavaKitSampleApp' || matrix.sample_app == 'SwiftJavaExtractJNISampleApp')
+        env:
+          SWIFT_JAVA_CXX_INTEROP: '1'
         run: .github/scripts/validate_sample.sh Samples/${{ matrix.sample_app }}
 
   linkage-test:
@@ -354,17 +320,6 @@ jobs:
           apt-get install -qq -y jq
       - name: Prepare CI Environment
         uses: ./.github/actions/prepare_env
-      - name: Cache Tests/LinkageTest/.build
-        uses: ./.github/actions/cache_swiftpm_build
-        with:
-          path: Tests/LinkageTest/.build
-          tag: linkage
-          swift-version: '6.3'
-          os-version: noble
-          hash-files: |
-            Tests/LinkageTest/Package.swift
-            Tests/LinkageTest/Package.resolved
-            Tests/LinkageTest/Sources/**/*.swift
       - name: Run linkage test
         run: ./scripts/run-linkage-test.sh
         env:
@@ -385,19 +340,6 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Prepare CI Environment
         uses: ./.github/actions/prepare_env
-      - name: Cache .build
-        uses: ./.github/actions/cache_swiftpm_build
-        with:
-          path: .build
-          tag: wrapjava
-          swift-version: '6.3'
-          os-version: noble
-          hash-files: |
-            Package.swift
-            Package.resolved
-            Sources/SwiftJavaTool/**/*.swift
-            Sources/SwiftJavaToolLib/**/*.swift
-            Sources/SwiftJava/**/*.swift
       - name: Regenerate JavaStdlib wrappers
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_25 }}

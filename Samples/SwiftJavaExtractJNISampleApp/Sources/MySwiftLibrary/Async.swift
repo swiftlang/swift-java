@@ -50,3 +50,10 @@ public func asyncThrowsJavaFailure() async throws {
 public func asyncString(input: String) async -> String {
   input
 }
+
+/// Suspends, so the Java future is completed from a thread of Swift's
+/// cooperative pool rather than from the calling Java thread.
+public func asyncStringAfterSuspending(input: String) async throws -> String {
+  try await Task.sleep(for: .milliseconds(1))
+  return input
+}

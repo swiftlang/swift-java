@@ -297,7 +297,10 @@ struct JNIActorPropertyIsolationTests {
         "public long getUnsafeValue() {",
         "public void setUnsafeValue(long newValue) {",
         "public java.util.concurrent.CompletableFuture<java.lang.Long> getIsolatedValue() {",
-        "public java.util.concurrent.CompletableFuture<java.lang.Void> setIsolatedValue(long newValue) {",
+      ],
+      notExpectedChunks: [
+        // Actor-isolated state cannot be mutated from outside the actor, so no setter is exported.
+        "setIsolatedValue"
       ]
     )
   }
@@ -318,6 +321,35 @@ struct JNIActorPropertyIsolationTests {
         "await selfPointer$.pointee.identifier",
         "await selfPointer$.pointee.label",
         "await selfPointer$.pointee.unsafeValue",
+        "selfPointer$.pointee.isolatedValue =",
+        "setIsolatedValue",
+      ]
+    )
+  }
+}
+
+@Suite
+struct JNIActorIsolatedSubscriptTests {
+  static let source = """
+    public actor Table {
+      public subscript(index: Int64) -> Int64 {
+        get { index }
+        set {}
+      }
+    }
+    """
+
+  @Test
+  func isolatedSubscriptSetterIsNotExported() throws {
+    try assertOutput(
+      input: Self.source,
+      .jni,
+      .swift,
+      expectedChunks: [
+        "let swiftResult$ = await selfPointer$.pointee[Int64(fromJNI: index, in: environment)]"
+      ],
+      notExpectedChunks: [
+        "selfPointer$.pointee[Int64(fromJNI: index, in: environment)] ="
       ]
     )
   }

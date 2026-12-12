@@ -60,7 +60,7 @@ struct JNIAsyncTests {
       expectedChunks: [
         """
         @_cdecl("Java_com_example_swift_SwiftModule__00024asyncVoid__Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
-        public func Java_com_example_swift_SwiftModule__00024asyncVoid__Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: UnsafeMutablePointer<JNIEnv?>!, thisClass: jclass, result_sink: jobject?) {
+        public func Java_com_example_swift_SwiftModule__00024asyncVoid__Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, result_sink: JNITypes.jobject?) {
           nonisolated(unsafe) let globalResultSink = SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: result_sink!, environment: environment)
           var task: Task<Void, Never>? = nil
           #if swift(>=6.2)
@@ -131,7 +131,7 @@ struct JNIAsyncTests {
       expectedChunks: [
         """
         @_cdecl("Java_com_example_swift_SwiftModule__00024async__Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
-        public func Java_com_example_swift_SwiftModule__00024async__Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: UnsafeMutablePointer<JNIEnv?>!, thisClass: jclass, result_sink: jobject?) {
+        public func Java_com_example_swift_SwiftModule__00024async__Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, result_sink: JNITypes.jobject?) {
           nonisolated(unsafe) let globalResultSink = SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: result_sink!, environment: environment)
           var task: Task<Void, Never>? = nil
           #if swift(>=6.2)
@@ -238,7 +238,7 @@ struct JNIAsyncTests {
       expectedChunks: [
         """
         @_cdecl("Java_com_example_swift_SwiftModule__00024async__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
-        public func Java_com_example_swift_SwiftModule__00024async__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: UnsafeMutablePointer<JNIEnv?>!, thisClass: jclass, i: jlong, result_sink: jobject?) {
+        public func Java_com_example_swift_SwiftModule__00024async__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, i: jlong, result_sink: JNITypes.jobject?) {
           nonisolated(unsafe) let globalResultSink = SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: result_sink!, environment: environment)
           var task: Task<Void, Never>? = nil
           #if swift(>=6.2)
@@ -248,8 +248,10 @@ struct JNIAsyncTests {
               let swiftResult$ = await SwiftModule.async(i: Int64(fromJNI: i, in: environment))
               environment = try! JavaVirtualMachine.shared().environment()
               if globalResultSink.isDone() { return }
-              let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(swiftResult$.getJNILocalRefValue(in: environment), in: environment)
-              globalResultSink.complete(Optional<SwiftJava.JavaObject>(fromJNI: boxedResult$, in: environment))
+              try! environment.withLocalFrame {
+                let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(swiftResult$.getJNILocalRefValue(in: environment), in: environment)
+                globalResultSink.complete(Optional<SwiftJava.JavaObject>(fromJNI: boxedResult$, in: environment))
+              }
             }
           }
           #endif // end of swift(>=6.2)
@@ -259,8 +261,10 @@ struct JNIAsyncTests {
               let swiftResult$ = await SwiftModule.async(i: Int64(fromJNI: i, in: environment))
               environment = try! JavaVirtualMachine.shared().environment()
               if globalResultSink.isDone() { return }
-              let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(swiftResult$.getJNILocalRefValue(in: environment), in: environment)
-              globalResultSink.complete(Optional<SwiftJava.JavaObject>(fromJNI: boxedResult$, in: environment))
+              try! environment.withLocalFrame {
+                let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(swiftResult$.getJNILocalRefValue(in: environment), in: environment)
+                globalResultSink.complete(Optional<SwiftJava.JavaObject>(fromJNI: boxedResult$, in: environment))
+              }
             }
           }
           globalResultSink.bind(task!)
@@ -320,7 +324,7 @@ struct JNIAsyncTests {
       expectedChunks: [
         """
         @_cdecl("Java_com_example_swift_SwiftModule__00024async__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
-        public func Java_com_example_swift_SwiftModule__00024async__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: UnsafeMutablePointer<JNIEnv?>!, thisClass: jclass, c: jlong, result_sink: jobject?) {
+        public func Java_com_example_swift_SwiftModule__00024async__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, c: jlong, result_sink: JNITypes.jobject?) {
           assert(c != 0, "c memory address was null")
           let cBits$ = Int(Int64(fromJNI: c, in: environment))
           let c$ = UnsafeMutablePointer<MyClass>(bitPattern: cBits$)
@@ -336,11 +340,13 @@ struct JNIAsyncTests {
                 let swiftResult$ = await SwiftModule.async(c: c$.pointee)
                 environment = try! JavaVirtualMachine.shared().environment()
                 if globalResultSink.isDone() { return }
-                let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
-                result$.initialize(to: swiftResult$)
-                let resultBits$ = Int64(Int(bitPattern: result$))
-                let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(resultBits$.getJNILocalRefValue(in: environment), in: environment)
-                globalResultSink.complete(Optional<SwiftJava.JavaObject>(fromJNI: boxedResult$, in: environment))
+                try! environment.withLocalFrame {
+                  let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
+                  result$.initialize(to: swiftResult$)
+                  let resultBits$ = Int64(Int(bitPattern: result$))
+                  let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(resultBits$.getJNILocalRefValue(in: environment), in: environment)
+                  globalResultSink.complete(Optional<SwiftJava.JavaObject>(fromJNI: boxedResult$, in: environment))
+                }
               }
             }
           #endif
@@ -350,11 +356,13 @@ struct JNIAsyncTests {
               let swiftResult$ = await SwiftModule.async(c: c$.pointee)
               environment = try! JavaVirtualMachine.shared().environment()
               if globalResultSink.isDone() { return }
-              let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
-              result$.initialize(to: swiftResult$)
-              let resultBits$ = Int64(Int(bitPattern: result$))
-              let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(resultBits$.getJNILocalRefValue(in: environment), in: environment)
-              globalResultSink.complete(Optional<SwiftJava.JavaObject>(fromJNI: boxedResult$, in: environment))
+              try! environment.withLocalFrame {
+                let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
+                result$.initialize(to: swiftResult$)
+                let resultBits$ = Int64(Int(bitPattern: result$))
+                let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(resultBits$.getJNILocalRefValue(in: environment), in: environment)
+                globalResultSink.complete(Optional<SwiftJava.JavaObject>(fromJNI: boxedResult$, in: environment))
+              }
             }
           }
           globalResultSink.bind(task!)
@@ -404,13 +412,13 @@ struct JNIAsyncTests {
       expectedChunks: [
         """
         @_cdecl("Java_com_example_swift_SwiftModule__00024async__Ljava_lang_String_2Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
-        public func Java_com_example_swift_SwiftModule__00024async__Ljava_lang_String_2Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: UnsafeMutablePointer<JNIEnv?>!, thisClass: jclass, s: jstring?, result_sink: jobject?) {
-          nonisolated(unsafe) let s = environment.interface.NewGlobalRef(environment, s)
+        public func Java_com_example_swift_SwiftModule__00024async__Ljava_lang_String_2Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, s: JNITypes.jstring?, result_sink: JNITypes.jobject?) {
+          nonisolated(unsafe) let s = environment.swiftInterface.NewGlobalRef(environment, s)
           nonisolated(unsafe) let globalResultSink = SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: result_sink!, environment: environment)
           ...
           defer {
             let deferEnvironment = try! JavaVirtualMachine.shared().environment()
-            deferEnvironment.interface.DeleteGlobalRef(deferEnvironment, s)
+            deferEnvironment.swiftInterface.DeleteGlobalRef(deferEnvironment, s)
           }
           ...
           globalResultSink.complete(Optional<SwiftJava.JavaObject>(fromJNI: swiftResult$.getJNILocalRefValue(in: environment), in: environment))
@@ -472,11 +480,11 @@ struct JNIAsyncTests {
       expectedChunks: [
         """
         @_cdecl("Java_com_example_swift_SwiftModule__00024async__JLorg_swift_swiftkit_core_SimpleCompletableFuture_2")
-        public func Java_com_example_swift_SwiftModule__00024async__JLorg_swift_swiftkit_core_SimpleCompletableFuture_2(environment: UnsafeMutablePointer<JNIEnv?>!, thisClass: jclass, c: jlong, result_future: jobject?) {
+        public func Java_com_example_swift_SwiftModule__00024async__JLorg_swift_swiftkit_core_SimpleCompletableFuture_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, c: jlong, result_future: JNITypes.jobject?) {
           ...
           var task: Task<Void, Never>? = nil
           ...
-          _ = environment.interface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.SimpleCompletableFuture.complete, [jvalue(l: boxedResult$)])
+          _ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.SimpleCompletableFuture.complete, [JNITypes.objectValue(boxedResult$)])
           ...
         }
         """
@@ -527,7 +535,7 @@ struct JNIAsyncTests {
         """
       ],
       notExpectedChunks: [
-        "[jvalue(l: )]"
+        "[JNITypes.objectValue()]"
       ]
     )
   }
