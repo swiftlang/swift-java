@@ -2033,23 +2033,27 @@ extension JNISwift2JavaGenerator {
           } else {
             printer.print("let swiftResult$ = \(tryAwaitString) \(placeholderWithoutTry)")
             printer.print("environment = try! JavaVirtualMachine.shared().environment()")
-            let inner = nativeFunctionSignature.result.conversion.render(&printer, "swiftResult$")
-            let result: String
-            if nativeFunctionSignature.result.javaType.isVoid {
-              // The result was written to the out parameters, so the Java future is completed with Void
-              result = "nil"
-            } else if nativeFunctionSignature.result.javaType.requiresBoxing {
-              printer.print(
-                "let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(\(inner), in: environment)"
-              )
-              result = "boxedResult$"
-            } else {
-              result = inner
-            }
+            // This runs on a thread of Swift's cooperative pool, which never returns to Java, so without
+            // a frame of their own the local refs made here would live until the thread detaches.
+            printer.printBraceBlock("try! environment.withLocalFrame") { printer in
+              let inner = nativeFunctionSignature.result.conversion.render(&printer, "swiftResult$")
+              let result: String
+              if nativeFunctionSignature.result.javaType.isVoid {
+                // The result was written to the out parameters, so the Java future is completed with Void
+                result = "nil"
+              } else if nativeFunctionSignature.result.javaType.requiresBoxing {
+                printer.print(
+                  "let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(\(inner), in: environment)"
+                )
+                result = "boxedResult$"
+              } else {
+                result = inner
+              }
 
-            printer.print(
-              "_ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, \(completeMethodID), [JNITypes.objectValue(\(result))])"
-            )
+              printer.print(
+                "_ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, \(completeMethodID), [JNITypes.objectValue(\(result))])"
+              )
+            }
           }
         }
 
