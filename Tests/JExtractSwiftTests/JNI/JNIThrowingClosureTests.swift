@@ -69,10 +69,10 @@ struct JNIThrowingClosureTests {
       detectChunkByInitialLines: 1,
       expectedChunks: [
         """
-        let methodID$ = environment.interface.GetMethodID(environment, class$, "apply", "(J)J")!
-        environment.interface.DeleteLocalRef(environment, class$)
-        let arguments$: [jvalue] = [_0.getJValue(in: environment)]
-        let upcallResult$ = environment.interface.CallLongMethodA(environment, closure, methodID$, arguments$)
+        let methodID$ = environment.swiftInterface.GetMethodID(environment, class$, "apply", "(J)J")!
+        environment.swiftInterface.DeleteLocalRef(environment, class$)
+        let arguments$: [JNITypes.jvalue] = [_0.getJValue(in: environment)]
+        let upcallResult$ = environment.swiftInterface.CallLongMethodA(environment, closure, methodID$, arguments$)
         try environment.rethrowPendingJavaException()
         return Int64(fromJNI: upcallResult$, in: environment)
         }
@@ -95,10 +95,10 @@ struct JNIThrowingClosureTests {
       detectChunkByInitialLines: 1,
       expectedChunks: [
         """
-        let methodID$ = environment.interface.GetMethodID(environment, class$, "apply", "()V")!
-        environment.interface.DeleteLocalRef(environment, class$)
-        let arguments$: [jvalue] = []
-        environment.interface.CallVoidMethodA(environment, closure, methodID$, arguments$)
+        let methodID$ = environment.swiftInterface.GetMethodID(environment, class$, "apply", "()V")!
+        environment.swiftInterface.DeleteLocalRef(environment, class$)
+        let arguments$: [JNITypes.jvalue] = []
+        environment.swiftInterface.CallVoidMethodA(environment, closure, methodID$, arguments$)
         try environment.rethrowPendingJavaException()
         }
         """
