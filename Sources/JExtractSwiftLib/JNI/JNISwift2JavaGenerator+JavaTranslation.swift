@@ -41,6 +41,10 @@ extension JNISwift2JavaGenerator {
       return cached
     }
 
+    if isActorIsolatedSetter(decl) {
+      return nil
+    }
+
     var translated: TranslatedFunctionDecl?
     do {
       translated = try self.javaTranslator.translate(decl)
@@ -55,6 +59,26 @@ extension JNISwift2JavaGenerator {
 
     translatedDecls[decl] = translated
     return translated
+  }
+
+  /// Whether `decl` is a setter that can only run on an actor's executor, in which case it is skipped with a warning.
+  ///
+  /// Swift does not allow mutating actor-isolated state from outside the actor, not even with `await`,
+  /// and there are no async setters, so no thunk can be generated for it. The getter is still exported (as an async accessor).
+  private func isActorIsolatedSetter(_ decl: ExtractedFunc) -> Bool {
+    guard decl.apiKind == .setter || decl.apiKind == .subscriptSetter,
+      decl.functionSignature.isAsync || decl.functionSignature.isIsolated
+        || decl.functionSignature.isImplicitlyAsync
+    else {
+      return false
+    }
+
+    if skippedActorIsolatedSetters.insert(decl).inserted {
+      self.logger.warning(
+        "Skipping setter for '\(decl.swiftDecl.qualifiedNameForDebug)': actor-isolated state cannot be mutated from outside the actor. Expose an isolated method that performs the mutation instead."
+      )
+    }
+    return true
   }
 
   /// Zero-argument `Throwable` members that a generated `SwiftError` subclass cannot redeclare with another meaning.

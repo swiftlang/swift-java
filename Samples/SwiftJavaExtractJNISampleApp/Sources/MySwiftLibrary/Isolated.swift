@@ -17,7 +17,20 @@ import SwiftJava
 public actor Counter {
   var value: Int64 = 0
 
+  /// Isolated stored property: Java gets an async getter only, since a setter
+  /// cannot be called from outside the actor.
+  public var step: Int64 = 1
+
   public init() {}
+
+  public func changeStep(to newStep: Int64) {
+    step = newStep
+  }
+
+  public func incrementByStep() -> Int64 {
+    value += step
+    return value
+  }
 
   public func incrementIsolated(by amount: Int64) -> Int64 {
     value += amount
