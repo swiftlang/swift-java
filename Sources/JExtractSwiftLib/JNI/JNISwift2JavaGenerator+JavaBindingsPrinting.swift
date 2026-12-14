@@ -257,7 +257,7 @@ extension JNISwift2JavaGenerator {
       printer.print(
         """
         /** Pointer to the "self". */
-        private final SwiftInstancePointer selfPointer;
+        private final long selfPointer;
 
         /** Pointer to the metatype of the concrete dynamic value boxed here. */
         private final long selfTypePointer;
@@ -267,7 +267,7 @@ extension JNISwift2JavaGenerator {
 
         public long $memoryAddress() {
           $ensureAlive();
-          return this.selfPointer.get();
+          return this.selfPointer;
         }
 
         @Override
@@ -379,14 +379,14 @@ extension JNISwift2JavaGenerator {
       printer.print(
         """
         /** Pointer to the "self". */
-        private final SwiftInstancePointer selfPointer;
+        private final long selfPointer;
 
         /** Tracks whether this instance has been destroyed; doubles as the destroyed-state holder. */
         private final SwiftInstanceCleanup $cleanup;
 
         public long $memoryAddress() {
           $ensureAlive();
-          return this.selfPointer.get();
+          return this.selfPointer;
         }
 
         @Override
@@ -460,25 +460,16 @@ extension JNISwift2JavaGenerator {
     let pointerArg = pointerParams.map { "long \($0)" }.joined(separator: ", ")
     printer.printBraceBlock("private \(javaName)(\(pointerArg), SwiftArena swiftArena)") { printer in
       for param in pointerParams {
-        if param == "selfPointer" {
-          printer.print(
-            """
-            SwiftObjects.requireNonZero(selfPointer, "selfPointer");
-            this.selfPointer = new SwiftInstancePointer(selfPointer);
-            """
-          )
-        } else {
-          printer.print(
-            """
-            SwiftObjects.requireNonZero(\(param), "\(param)");
-            this.\(param) = \(param);
-            """
-          )
-        }
+        printer.print(
+          """
+          SwiftObjects.requireNonZero(\(param), "\(param)");
+          this.\(param) = \(param);
+          """
+        )
       }
       printer.print(
         """
-        this.$cleanup = $createCleanup(this.selfPointer);
+        this.$cleanup = $createCleanup();
 
         // Only register once we have fully initialized the object since this will need the object pointer.
         swiftArena.register(this);

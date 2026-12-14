@@ -29,7 +29,7 @@ package org.swift.swiftkit.core;
 public final class SwiftErrorException extends SwiftError {
 
     /** Pointer to the boxed {@code any Error}. */
-    private final SwiftInstancePointer selfPointer;
+    private final long selfPointer;
 
     /** The metadata address of {@code (any Error).self}. */
     private final long typeMetadataAddress;
@@ -47,9 +47,9 @@ public final class SwiftErrorException extends SwiftError {
     private SwiftErrorException(long selfPointer, long typeMetadataAddress, SwiftArena swiftArena) {
         SwiftObjects.requireNonZero(selfPointer, "selfPointer");
         SwiftObjects.requireNonZero(typeMetadataAddress, "typeMetadataAddress");
-        this.selfPointer = new SwiftInstancePointer(selfPointer);
+        this.selfPointer = selfPointer;
         this.typeMetadataAddress = typeMetadataAddress;
-        this.$cleanup = $createCleanup(this.selfPointer);
+        this.$cleanup = $createCleanup();
 
         // Only register once we have fully initialized the object since this will need the object pointer.
         swiftArena.register(this);
@@ -71,7 +71,7 @@ public final class SwiftErrorException extends SwiftError {
     @Override
     public long $memoryAddress() {
         $ensureAlive();
-        return this.selfPointer.get();
+        return this.selfPointer;
     }
 
     @Override

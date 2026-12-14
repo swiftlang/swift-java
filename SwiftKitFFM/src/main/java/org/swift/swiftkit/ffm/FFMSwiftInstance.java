@@ -20,7 +20,7 @@ import org.swift.swiftkit.core.SwiftInstanceCleanup;
 import java.lang.foreign.MemorySegment;
 
 public abstract class FFMSwiftInstance implements SwiftInstance {
-    private final FFMInstanceMemory memorySegment;
+    private final MemorySegment memorySegment;
     private final FFMSwiftInstanceCleanup cleanup;
 
     /**
@@ -30,8 +30,8 @@ public abstract class FFMSwiftInstance implements SwiftInstance {
      * @param arena the arena this object belongs to. When the arena goes out of scope, this value is destroyed.
      */
     protected FFMSwiftInstance(MemorySegment segment, AllocatingSwiftArena arena) {
-        this.memorySegment = new FFMInstanceMemory(segment);
-        this.cleanup = new FFMSwiftInstanceCleanup(this.memorySegment, $swiftType());
+        this.memorySegment = segment;
+        this.cleanup = new FFMSwiftInstanceCleanup(segment, $swiftType());
 
         // Only register once we have fully initialized the object since this will need the object pointer.
         arena.register(this);
@@ -42,11 +42,7 @@ public abstract class FFMSwiftInstance implements SwiftInstance {
      */
     public final MemorySegment $memorySegment() {
         $ensureAlive();
-        MemorySegment segment = this.memorySegment.get();
-        if (segment == null) {
-            throw new IllegalStateException("Attempted to call method on already destroyed instance of " + getClass().getSimpleName() + "!");
-        }
-        return segment;
+        return this.memorySegment;
     }
 
     @Override

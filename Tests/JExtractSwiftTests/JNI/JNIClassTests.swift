@@ -76,19 +76,19 @@ struct JNIClassTests {
           }
         """,
         """
-        private final SwiftInstancePointer selfPointer;
+        private final long selfPointer;
         """,
         """
         public long $memoryAddress() {
           $ensureAlive();
-          return this.selfPointer.get();
+          return this.selfPointer;
         }
         """,
         """
         private MyClass(long selfPointer, SwiftArena swiftArena) {
           SwiftObjects.requireNonZero(selfPointer, "selfPointer");
-          this.selfPointer = new SwiftInstancePointer(selfPointer);
-          this.$cleanup = $createCleanup(this.selfPointer);
+          this.selfPointer = selfPointer;
+          this.$cleanup = $createCleanup();
 
           // Only register once we have fully initialized the object since this will need the object pointer.
           swiftArena.register(this);

@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 public class JNISwiftInstanceInvalidationTest {
 
     @Test
-    public void memoryAddress_throwsAfterArenaClose_andPointerIsCleared() {
+    public void memoryAddress_throwsAfterArenaClose() {
         FakeSwiftInstance instance;
         try (ClosableSwiftArena arena = SwiftArena.ofConfined()) {
             instance = new FakeSwiftInstance(arena, 0x1000L);
@@ -30,19 +30,18 @@ public class JNISwiftInstanceInvalidationTest {
         }
 
         assertTrue(instance.$cleanup().isDestroyed());
-        assertEquals(0L, instance.pointerValue());
         IllegalStateException ex = assertThrows(IllegalStateException.class, instance::$memoryAddress);
         assertTrue(ex.getMessage().contains("already destroyed"));
         assertThrows(IllegalStateException.class, instance::$ensureAlive);
     }
 
     private static class FakeSwiftInstance implements JNISwiftInstance {
-        private final SwiftInstancePointer selfPointer;
+        private final long selfPointer;
         private final SwiftInstanceCleanup cleanup;
 
         FakeSwiftInstance(SwiftArena arena, long address) {
-            this.selfPointer = new SwiftInstancePointer(address);
-            this.cleanup = $createCleanup(this.selfPointer);
+            this.selfPointer = address;
+            this.cleanup = $createCleanup();
             arena.register(this);
         }
 
@@ -59,11 +58,7 @@ public class JNISwiftInstanceInvalidationTest {
         @Override
         public long $memoryAddress() {
             $ensureAlive();
-            return selfPointer.get();
-        }
-
-        long pointerValue() {
-            return selfPointer.get();
+            return selfPointer;
         }
 
         @Override
