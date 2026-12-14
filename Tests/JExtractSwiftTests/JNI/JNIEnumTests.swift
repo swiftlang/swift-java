@@ -379,3 +379,83 @@ struct JNIEnumTests {
     )
   }
 }
+
+extension JNIEnumTests {
+  /// A case with a closure payload, which Java can't receive, is kept without it: Java can still create
+  /// it, recognize it, and call the enum's methods on it.
+  var unbridgedPayloadSource: String {
+    """
+    public enum Policy {
+      case standard
+      case custom((Int64) -> Bool)
+
+      public func allows(_ value: Int64) -> Bool {
+        switch self {
+        case .standard: return true
+        case .custom(let allows): return allows(value)
+        }
+      }
+    }
+    """
+  }
+
+  /// An unlabeled closure payload's interface is named like the Java parameter whose type it is.
+  @Test
+  func closurePayloadInterfaceName() throws {
+    try assertOutput(
+      input: """
+        public enum Policy {
+          case custom((Int64, Int64) -> Void)
+        }
+        """,
+      .jni,
+      .java,
+      expectedChunks: [
+        "public interface arg0 {",
+        "public static Policy custom(com.example.swift.Policy.custom.arg0 arg0, SwiftArena swiftArena) {",
+      ],
+      notExpectedChunks: [
+        "public interface _0 {"
+      ]
+    )
+  }
+
+  @Test
+  func unbridgedPayload_javaBindings() throws {
+    try assertOutput(
+      input: unbridgedPayloadSource,
+      .jni,
+      .java,
+      expectedChunks: [
+        "record CustomCase() implements Case {}",
+        "case CUSTOM -> new CustomCase();",
+        """
+        public java.util.Optional<CustomCase> getAsCustom() {
+          if (getDiscriminator() != Discriminator.CUSTOM) {
+            return java.util.Optional.empty();
+          }
+          return java.util.Optional.of(new CustomCase());
+        }
+        """,
+        "public static Policy custom(com.example.swift.Policy.custom.arg0 arg0, SwiftArena swiftArena) {",
+        "public boolean allows(long value) {",
+      ]
+    )
+  }
+
+  @Test
+  func unbridgedPayload_swiftThunks() throws {
+    try assertOutput(
+      input: unbridgedPayloadSource,
+      .jni,
+      .swift,
+      expectedChunks: [
+        "Java_com_example_swift_Policy__00024custom__",
+        "Java_com_example_swift_Policy__00024allows__JJ",
+      ],
+      notExpectedChunks: [
+        "getAsCustom"
+      ]
+    )
+  }
+}
