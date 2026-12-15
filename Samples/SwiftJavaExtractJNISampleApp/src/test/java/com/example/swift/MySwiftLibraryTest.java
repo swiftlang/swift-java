@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.swift.swiftkit.core.SwiftArena;
+import org.swift.swiftkit.core.collections.SwiftDictionaryMap;
 
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
@@ -95,6 +96,16 @@ public class MySwiftLibraryTest {
             var value = com.example.swift.dep.ValueInDependencyModule.init(41, arena);
             int result = MySwiftLibrary.consumeValueFromOtherModule(value);
             assertEquals(42, result);
+        }
+    }
+
+    @Test
+    void call_valuesFromOtherModule_crossModule() {
+        try (var arena = SwiftArena.ofConfined()) {
+            SwiftDictionaryMap<String, com.example.swift.dep.ValueInDependencyModule> values =
+                MySwiftLibrary.valuesFromOtherModule(arena);
+            assertEquals(2, values.size());
+            assertEquals(2, values.get("b").getValue());
         }
     }
 
