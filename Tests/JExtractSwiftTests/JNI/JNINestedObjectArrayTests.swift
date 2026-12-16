@@ -16,7 +16,7 @@ import JExtractSwiftLib
 import SwiftJavaConfigurationShared
 import Testing
 
-/// Arrays of arrays of jextracted types cross as `long[][]` of memory addresses.
+/// Arrays of arrays of wrapped Swift types cross as `long[][]` of memory addresses.
 @Suite
 struct JNINestedObjectArrayTests {
   let source =

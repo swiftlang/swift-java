@@ -1543,7 +1543,7 @@ extension JNISwift2JavaGenerator {
             conversion: nonNull
           )
         }
-        // Rows of jextracted values: convert each row to its pointers, like a one-dimensional array.
+        // Rows of wrapped values: convert each row to its pointers, like a one-dimensional array.
         return TranslatedParameter(
           parameter: JavaParameter(name: parameterName, type: .array(innerJavaType), annotations: parameterAnnotations),
           conversion: .method(
@@ -1632,7 +1632,7 @@ extension JNISwift2JavaGenerator {
             conversion: .placeholder
           )
         }
-        // Rows of jextracted values: wrap each row's pointers, like a one-dimensional array.
+        // Rows of wrapped values: wrap each row's pointers, like a one-dimensional array.
         return TranslatedResult(
           javaType: .array(innerResult.javaType),
           nativeJavaType: .array(innerResult.nativeJavaType),

@@ -1003,8 +1003,8 @@ extension JNISwift2JavaGenerator {
           throw JavaTranslationError.unsupportedSwiftType(known: .array(elementType))
         }
 
-        if let (leaf, depth) = jextractedArrayLeaf(of: knownTypes.arraySugar(elementType)) {
-          // Rows of jextracted values cross as `long[][]`: allocate each value and pass its pointer.
+        if let (leaf, depth) = arrayLeafType(of: knownTypes.arraySugar(elementType)) {
+          // Rows of wrapped values cross as `long[][]`: allocate each value and pass its pointer.
           return NativeResult(
             javaType: .array(nestedJavaArray(of: .long, depth: depth - 1)),
             conversion: .getJNIValue(allocatingValues(.placeholder, depth: depth, swiftType: leaf)),
@@ -1088,8 +1088,8 @@ extension JNISwift2JavaGenerator {
           throw JavaTranslationError.unsupportedSwiftType(elementType)
         }
 
-        if let (leaf, depth) = jextractedArrayLeaf(of: knownTypes.arraySugar(elementType)) {
-          // Rows of jextracted values cross as `long[][]`: decode the pointers, then read each value.
+        if let (leaf, depth) = arrayLeafType(of: knownTypes.arraySugar(elementType)) {
+          // Rows of wrapped values cross as `long[][]`: decode the pointers, then read each value.
           return NativeParameter(
             parameters: [
               JavaParameter(name: parameterName, type: .array(nestedJavaArray(of: .long, depth: depth - 1)))
@@ -1171,12 +1171,12 @@ extension JNISwift2JavaGenerator {
       }
     }
 
-    /// The element type and nesting depth of an array whose innermost elements are jextracted types:
+    /// The element type and nesting depth of an array whose innermost elements are wrapped Swift types:
     /// `[[T]]` is `(T, 2)`. `nil` for other arrays, which convert through `JavaValue`.
-    func jextractedArrayLeaf(of swiftType: SwiftType) -> (SwiftType, Int)? {
+    func arrayLeafType(of swiftType: SwiftType) -> (SwiftType, Int)? {
       guard case .nominal(let nominalType) = swiftType else { return nil }
       if case .array(let element) = nominalType.asKnownType {
-        return jextractedArrayLeaf(of: element).map { ($0.0, $0.1 + 1) }
+        return arrayLeafType(of: element).map { ($0.0, $0.1 + 1) }
       }
       guard nominalType.nominalTypeDecl.knownTypeKind == nil, !nominalType.isSwiftJavaWrapper,
         !nominalType.isProtocol
