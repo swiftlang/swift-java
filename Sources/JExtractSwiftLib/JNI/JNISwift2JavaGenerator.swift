@@ -208,9 +208,23 @@ extension JNISwift2JavaGenerator {
   /// (getters/setters), excluding statics and anything whose signature
   /// doesn't translate (e.g. referencing `Self`/associated types).
   func supportedProtocolRequirements(of type: ExtractedNominalType) -> [ExtractedFunc] {
+    // Probe support without caching names. The declaring interface's complete
+    // requirement set has to be selected before overload disambiguation.
     (type.methods + type.variables).filter { requirement in
-      !requirement.isStatic && !requirement.isClass && self.translatedDecl(for: requirement) != nil
+      !requirement.isStatic && !requirement.isClass && self.uncachedTranslation(of: requirement) != nil
     }
+  }
+
+  /// Use the declaring interface's names when implementing an inherited requirement.
+  /// A refined protocol may add overloads, but it cannot rename a parent's Java API.
+  /// See https://github.com/swiftlang/swift-java/issues/941.
+  func identifiers(forProtocolRequirement requirement: ExtractedFunc) -> JavaIdentifierFactory {
+    guard let name = requirement.parentType?.asNominalTypeDeclaration?.qualifiedName,
+      let owner = analysis.extractedTypes[name]
+    else {
+      fatalError("Missing declaring protocol for requirement: \(requirement)")
+    }
+    return JavaIdentifierFactory(allProtocolRequirementMethods(of: owner))
   }
 
   /// All wrappable requirements for `type` (a protocol), including those

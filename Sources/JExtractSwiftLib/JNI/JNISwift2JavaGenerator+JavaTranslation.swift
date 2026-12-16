@@ -41,6 +41,17 @@ extension JNISwift2JavaGenerator {
       return cached
     }
 
+    let translated = uncachedTranslation(of: decl)
+    translatedDecls[decl] = translated
+    return translated
+  }
+
+  /// Translate `decl` with the identifiers currently selected, without storing the result.
+  ///
+  /// Protocol support checks run while the previous output file's names are still selected.
+  /// Caching that attempt would keep the wrong Java name after the declaring interface's
+  /// factory is installed.
+  func uncachedTranslation(of decl: ExtractedFunc) -> TranslatedFunctionDecl? {
     if isActorIsolatedSetter(decl) {
       return nil
     }
@@ -56,8 +67,6 @@ extension JNISwift2JavaGenerator {
     if let candidate = translated, collidesWithThrowableMember(candidate, of: decl) {
       translated = nil
     }
-
-    translatedDecls[decl] = translated
     return translated
   }
 
