@@ -226,6 +226,38 @@ struct JNIGenericTypeTests {
   }
 
   @Test
+  func generateOpenerForGenericOperator() throws {
+    let input =
+      #"""
+      public struct Box<Element>: Equatable {
+        public var count: Int
+        public static func == (lhs: Box<Element>, rhs: Box<Element>) -> Bool {
+          lhs.count == rhs.count
+        }
+      }
+      """#
+
+    try assertOutput(
+      input: input,
+      .jni,
+      .swift,
+      detectChunkByInitialLines: 2,
+      expectedChunks: [
+        """
+        protocol _SwiftModule_Box_opener {
+          static func _get_count(environment: JNIEnvironment!, thisClass: JNITypes.jclass, selfPointer: jlong) -> jlong
+          static func _set_count(environment: JNIEnvironment!, thisClass: JNITypes.jclass, newValue: jlong, selfPointer: jlong)
+          static func _isEqual(environment: JNIEnvironment!, thisClass: JNITypes.jclass, lhs: jlong, rhs: jlong) -> jboolean
+        }
+        """,
+        """
+        return openerType._isEqual(environment: environment, thisClass: thisClass, lhs: lhs, rhs: rhs)
+        """,
+      ]
+    )
+  }
+
+  @Test
   func generatesOpenerForVariadicGenericStaticMethod() throws {
     let input =
       #"""

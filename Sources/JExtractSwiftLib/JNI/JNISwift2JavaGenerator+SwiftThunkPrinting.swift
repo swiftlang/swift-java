@@ -1141,7 +1141,7 @@ extension JNISwift2JavaGenerator {
       + parameters.map { javaParameter in
         "\(javaParameter.name): \(javaParameter.name)"
       }
-    let call = "openerType.\(decl.openerMethodName)(\(openerArguments.joined(separator: .comma)))"
+    let call = "openerType.\(decl.openerMethodName(translatedDecl))(\(openerArguments.joined(separator: .comma)))"
 
     if !decl.functionSignature.result.type.isVoid {
       printer.print("return \(call)")
@@ -1180,7 +1180,7 @@ extension JNISwift2JavaGenerator {
         ] + translatedParameters
       let thunkReturnType = resultType != .void ? " -> \(resultType.swiftJNITypeName)" : ""
 
-      let signature = #"static func \#(decl.openerMethodName)(\#(thunkParameters.joined(separator: .comma)))\#(thunkReturnType)"#
+      let signature = #"static func \#(decl.openerMethodName(translatedDecl))(\#(thunkParameters.joined(separator: .comma)))\#(thunkReturnType)"#
       if !skipMethodBody {
         printer.printBraceBlock(signature) { printer in
           printFunctionDowncall(&printer, decl)
@@ -1277,13 +1277,12 @@ extension SwiftNominalTypeDeclaration {
 }
 
 extension ExtractedFunc {
-  fileprivate var openerMethodName: String {
-    let prefix =
-      switch apiKind {
-      case .getter: "_get_"
-      case .setter: "_set_"
-      default: "_"
-      }
-    return "\(prefix)\(name)"
+  /// Methods use their Java name, since an operator's Swift name (`==`) isn't an identifier.
+  fileprivate func openerMethodName(_ translatedDecl: JNISwift2JavaGenerator.TranslatedFunctionDecl) -> String {
+    switch apiKind {
+    case .getter: "_get_\(name)"
+    case .setter: "_set_\(name)"
+    default: "_\(translatedDecl.name)"
+    }
   }
 }
