@@ -349,13 +349,9 @@ extension JNISwift2JavaGenerator {
       }
     }
 
-    for method in type.methods {
-      printSwiftFunctionThunk(&printer, method)
-      printer.println()
-    }
-
-    for variable in type.variables {
-      printSwiftFunctionThunk(&printer, variable)
+    // Java skips static members of unspecialized generic types, so nothing would call their thunks.
+    for member in type.methods + type.variables where !isEffectivelyGeneric || !member.isStaticOrClass {
+      printSwiftFunctionThunk(&printer, member)
       printer.println()
     }
 
@@ -1141,7 +1137,7 @@ extension JNISwift2JavaGenerator {
       + parameters.map { javaParameter in
         "\(javaParameter.name): \(javaParameter.name)"
       }
-    let call = "openerType.\(decl.openerMethodName(translatedDecl))(\(openerArguments.joined(separator: .comma)))"
+    let call = "openerType.\(decl.openerMethodName)(\(openerArguments.joined(separator: .comma)))"
 
     if !decl.functionSignature.result.type.isVoid {
       printer.print("return \(call)")
@@ -1180,7 +1176,7 @@ extension JNISwift2JavaGenerator {
         ] + translatedParameters
       let thunkReturnType = resultType != .void ? " -> \(resultType.swiftJNITypeName)" : ""
 
-      let signature = #"static func \#(decl.openerMethodName(translatedDecl))(\#(thunkParameters.joined(separator: .comma)))\#(thunkReturnType)"#
+      let signature = #"static func \#(decl.openerMethodName)(\#(thunkParameters.joined(separator: .comma)))\#(thunkReturnType)"#
       if !skipMethodBody {
         printer.printBraceBlock(signature) { printer in
           printFunctionDowncall(&printer, decl)
@@ -1190,23 +1186,16 @@ extension JNISwift2JavaGenerator {
       }
     }
 
+    let members = (type.variables + type.methods).filter { !$0.isStaticOrClass }
     printer.printBraceBlock("protocol \(protocolName)") { printer in
-      for variable in type.variables {
-        printFunctionDecl(&printer, decl: variable, skipMethodBody: true)
-      }
-
-      for method in type.methods {
-        printFunctionDecl(&printer, decl: method, skipMethodBody: true)
+      for member in members {
+        printFunctionDecl(&printer, decl: member, skipMethodBody: true)
       }
     }
     printer.println()
     printer.printBraceBlock("extension \(type.swiftNominal.qualifiedName): \(protocolName)") { printer in
-      for variable in type.variables {
-        printFunctionDecl(&printer, decl: variable, skipMethodBody: false)
-      }
-
-      for method in type.methods {
-        printFunctionDecl(&printer, decl: method, skipMethodBody: false)
+      for member in members {
+        printFunctionDecl(&printer, decl: member, skipMethodBody: false)
       }
     }
   }
@@ -1277,12 +1266,15 @@ extension SwiftNominalTypeDeclaration {
 }
 
 extension ExtractedFunc {
-  /// Methods use their Java name, since an operator's Swift name (`==`) isn't an identifier.
-  fileprivate func openerMethodName(_ translatedDecl: JNISwift2JavaGenerator.TranslatedFunctionDecl) -> String {
-    switch apiKind {
-    case .getter: "_get_\(name)"
-    case .setter: "_set_\(name)"
-    default: "_\(translatedDecl.name)"
-    }
+  fileprivate var isStaticOrClass: Bool { isStatic || isClass }
+
+  fileprivate var openerMethodName: String {
+    let prefix =
+      switch apiKind {
+      case .getter: "_get_"
+      case .setter: "_set_"
+      default: "_"
+      }
+    return "\(prefix)\(name)"
   }
 }
