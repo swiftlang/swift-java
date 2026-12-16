@@ -1451,8 +1451,7 @@ extension JNISwift2JavaGenerator {
       swiftFunctionResultType: SwiftType,
       nativeFunctionSignature: NativeFunctionSignature,
       isThrowing: Bool,
-      completeMethodID: String,
-      completeExceptionallyMethodID: String
+      mode: JExtractAsyncFuncMode
     )
 
     /// `{ (args) -> return body }`
@@ -1968,10 +1967,12 @@ extension JNISwift2JavaGenerator {
         let swiftFunctionResultType,
         let nativeFunctionSignature,
         let isThrowing,
-        let completeMethodID,
-        let completeExceptionallyMethodID
+        let mode
       ):
-        var globalRefs: [String] = ["globalFuture"]
+        let cancellable = mode == .completableFuture
+        let resultParameter = cancellable ? "result_sink" : "result_future"
+        let receiver = cancellable ? "globalResultSink" : "globalFuture"
+        var globalRefs = cancellable ? [] : [receiver]
 
         // Global ref all indirect returns
         for outParameter in nativeFunctionSignature.result.outParameters {
@@ -1986,12 +1987,13 @@ extension JNISwift2JavaGenerator {
           printer.print("nonisolated(unsafe) let \(parameter.name) = environment.swiftInterface.NewGlobalRef(environment, \(parameter.name))")
           globalRefs.append(parameter.name)
         }
-
-        printer.print(
-          """
-          nonisolated(unsafe) let globalFuture = environment.swiftInterface.NewGlobalRef(environment, result_future)
-          """
-        )
+        let receiverInit =
+          if cancellable {
+            "SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: \(resultParameter)!, environment: environment)"
+          } else {
+            "environment.swiftInterface.NewGlobalRef(environment, \(resultParameter))"
+          }
+        printer.print("nonisolated(unsafe) let \(receiver) = \(receiverInit)")
 
         var selfCaptures: [(unsafeSendable: String, original: String)] = []
         if let selfParameter = nativeFunctionSignature.selfParameter {
@@ -2024,22 +2026,36 @@ extension JNISwift2JavaGenerator {
             } else {
               "await"
             }
-          if swiftFunctionResultType.isVoid {
-            printer.print("\(tryAwaitString) \(placeholderWithoutTry)")
-            printer.print("environment = try! JavaVirtualMachine.shared().environment()")
-            printer.print(
-              "_ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, \(completeMethodID), [JNITypes.objectValue(nil)])"
-            )
+          let isVoid = swiftFunctionResultType.isVoid
+          let binding = isVoid ? "" : "let swiftResult$ = "
+          printer.print("\(binding)\(tryAwaitString) \(placeholderWithoutTry)")
+          printer.print("environment = try! JavaVirtualMachine.shared().environment()")
+          if cancellable {
+            printer.print("if \(receiver).isDone() { return }")
+          }
+
+          func printComplete(_ printer: inout SwiftPrinter, _ result: String) {
+            if cancellable {
+              printer.print(
+                "\(receiver).complete(Optional<SwiftJava.JavaObject>(fromJNI: \(result), in: environment))"
+              )
+            } else {
+              printer.print(
+                "_ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, _JNIMethodIDCache.SimpleCompletableFuture.complete, [JNITypes.objectValue(\(result))])"
+              )
+            }
+          }
+
+          if isVoid {
+            printComplete(&printer, "nil")
           } else {
-            printer.print("let swiftResult$ = \(tryAwaitString) \(placeholderWithoutTry)")
-            printer.print("environment = try! JavaVirtualMachine.shared().environment()")
             // This runs on a thread of Swift's cooperative pool, which never returns to Java, so without
             // a frame of their own the local refs made here would live until the thread detaches.
             printer.printBraceBlock("try! environment.withLocalFrame") { printer in
               let inner = nativeFunctionSignature.result.conversion.render(&printer, "swiftResult$")
               let result: String
               if nativeFunctionSignature.result.javaType.isVoid {
-                // The result was written to the out parameters, so the Java future is completed with Void
+                // The result was written to the out parameters.
                 result = "nil"
               } else if nativeFunctionSignature.result.javaType.requiresBoxing {
                 printer.print(
@@ -2049,10 +2065,7 @@ extension JNISwift2JavaGenerator {
               } else {
                 result = inner
               }
-
-              printer.print(
-                "_ = environment.swiftInterface.CallBooleanMethodA(environment, globalFuture, \(completeMethodID), [JNITypes.objectValue(\(result))])"
-              )
+              printComplete(&printer, result)
             }
           }
         }
@@ -2061,11 +2074,13 @@ extension JNISwift2JavaGenerator {
           for capture in selfCaptures {
             printer.print("let \(capture.original) = \(capture.unsafeSendable)")
           }
-          printer.printBraceBlock("defer") { printer in
-            // Defer might on any thread, so we need to attach environment.
-            printer.print("let deferEnvironment = try! JavaVirtualMachine.shared().environment()")
-            for globalRef in globalRefs {
-              printer.print("deferEnvironment.swiftInterface.DeleteGlobalRef(deferEnvironment, \(globalRef))")
+          if !globalRefs.isEmpty {
+            printer.printBraceBlock("defer") { printer in
+              // Defer might run on any thread, so we need to reattach.
+              printer.print("let deferEnvironment = try! JavaVirtualMachine.shared().environment()")
+              for globalRef in globalRefs {
+                printer.print("deferEnvironment.swiftInterface.DeleteGlobalRef(deferEnvironment, \(globalRef))")
+              }
             }
           }
           if isThrowing {
@@ -2074,12 +2089,15 @@ extension JNISwift2JavaGenerator {
             }
             printer.printBraceBlock("catch") { printer in
               // We might not be on the same thread after the suspension, so we need to attach the thread again.
-              printer.print(
-                """
-                let catchEnvironment = try! JavaVirtualMachine.shared().environment()
-                catchEnvironment.completeFutureExceptionally(error, future: globalFuture, method: \(completeExceptionallyMethodID))
-                """
-              )
+              printer.print("let catchEnvironment = try! JavaVirtualMachine.shared().environment()")
+              if cancellable {
+                printer.print("if \(receiver).isDone() { return }")
+                printer.print("\(receiver).fail(error, in: catchEnvironment)")
+              } else {
+                printer.print(
+                  "catchEnvironment.completeFutureExceptionally(error, future: globalFuture, method: _JNIMethodIDCache.SimpleCompletableFuture.completeExceptionally)"
+                )
+              }
             }
           } else {
             printDo(printer: &printer)
@@ -2103,6 +2121,10 @@ extension JNISwift2JavaGenerator {
             printer.print("var environment = try! JavaVirtualMachine.shared().environment()")
             printTaskBody(printer: &printer)
           }
+        }
+
+        if cancellable {
+          printer.print("\(receiver).bind(task!)")
         }
 
         return ""
