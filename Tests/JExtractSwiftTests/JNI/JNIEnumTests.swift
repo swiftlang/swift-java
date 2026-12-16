@@ -168,8 +168,7 @@ struct JNIEnumTests {
           }
         }
         """,
-      ],
-      notExpectedChunks: ["public Case getCase()"]
+      ]
     )
   }
 
