@@ -165,4 +165,34 @@ extension InputSwiftTests {
     #expect(thunks.contains("halved"))
     #expect(!fileManager.fileExists(atPath: outSwiftURL.appending(path: "Payload+SwiftJava.swift").path()))
   }
+
+  /// Foundation's types aren't declared in this module either, but their thunks stay in
+  /// `Foundation+SwiftJava.swift`, which a build expects.
+  @Test(arguments: [JExtractGenerationMode.jni, .ffm])
+  func foundationTypesKeepTheirOutput(mode: JExtractGenerationMode) throws {
+    let tempDirectory: URL = fileManager.temporaryDirectory
+      .appending(path: "foundationTypesKeepTheirOutput-\(UUID())")
+    let inputDirectory = tempDirectory.appending(path: "PrimaryLib")
+    let outSwiftURL = tempDirectory.appending(path: "swift")
+    try fileManager.createDirectory(at: inputDirectory, withIntermediateDirectories: true)
+    try """
+    import Foundation
+
+    public func makeData() -> Data { Data() }
+    """.write(to: inputDirectory.appending(path: "Bytes.swift"), atomically: true, encoding: .utf8)
+
+    var config = Configuration()
+    config.mode = mode
+    config.javaPackage = "com.example"
+    config.inputSwiftDirectory = inputDirectory.path()
+    config.swiftModule = "PrimaryLib"
+    config.outputSwiftDirectory = outSwiftURL.path()
+    config.outputJavaDirectory = tempDirectory.appending(path: "java").path()
+
+    try SwiftToJava(config: config, dependencyConfigs: []).run()
+
+    let thunks = try String(contentsOf: outSwiftURL.appending(path: "Foundation+SwiftJava.swift"), encoding: .utf8)
+    #expect(thunks.contains("Thunks for Data"))
+    #expect(!fileManager.fileExists(atPath: outSwiftURL.appending(path: "FAKE_FOUNDATION_DATA+SwiftJava.swift").path()))
+  }
 }
