@@ -151,7 +151,7 @@ struct JNIProtocolTests {
   }
 
   @Test
-  func witnessInheritsSuffixEvenWhenOtherOverloadHasDefaultImplementation() throws {
+  func witnessInheritsSuffixWithoutLocalOverloads() throws {
     var config = Configuration()
     config.swiftModule = "SwiftModule"
     let analyzer = makeSwiftJavaAnalyzer(config: config)
@@ -172,10 +172,12 @@ struct JNIProtocolTests {
     )
 
     let names = JavaIdentifierFactory(analysis: analyzer.result)
-    let lookupFind = try #require(analyzer.result.extractedTypes["Lookup"]?.protocolExtensionMethods.first)
-    #expect(names.makeJavaMethodName(lookupFind) == "find")
-    let storeFind = try #require(analyzer.result.extractedTypes["Store"]?.methods.first)
-    #expect(names.makeJavaMethodName(storeFind) == "findId")
+
+    let lookup = try #require(analyzer.result.extractedTypes["Lookup"])
+    #expect(lookup.methods.map(names.makeJavaMethodName) == ["findId", "findIndex"])
+
+    let store = try #require(analyzer.result.extractedTypes["Store"])
+    #expect(store.methods.map(names.makeJavaMethodName) == ["findId"])
   }
 
   @Test
