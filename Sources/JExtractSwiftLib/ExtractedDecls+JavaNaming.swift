@@ -25,9 +25,10 @@ extension AnalysisResult {
   func inheritedProtocols(of type: ExtractedNominalType) -> [ExtractedNominalType] {
     type.inheritedTypes.compactMap { inherited in
       if let decl = inherited.asNominalTypeDeclaration,
-         decl.kind == .protocol,
-         let parent = extractedTypes[decl.qualifiedName],
-         parent.identity == decl.identity {
+        decl.kind == .protocol,
+        let parent = extractedTypes[decl.qualifiedName],
+        parent.identity == decl.identity
+      {
         return parent
       }
       return nil

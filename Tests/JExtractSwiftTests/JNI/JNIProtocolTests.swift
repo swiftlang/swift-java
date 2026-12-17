@@ -145,7 +145,7 @@ struct JNIProtocolTests {
         "_javaChildInterface.valueText(text)",
       ],
       notExpectedChunks: [
-        "__00024valueNumber__",
+        "__00024valueNumber__"
       ]
     )
   }
