@@ -48,7 +48,7 @@ package struct ThunkNameRegistry {
     let baseName =
       switch decl.apiKind {
       case .binaryOperator, .prefixOperator, .postfixOperator:
-        JavaIdentifierFactory().makeJavaMethodName(decl)
+        JavaIdentifierFactory.javaOperatorName(decl.name)
       default:
         decl.name
       }

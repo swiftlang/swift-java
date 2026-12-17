@@ -12,6 +12,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+import OrderedCollections
 import SwiftExtract
 
 /// Detects Java method name conflicts caused by Swift overloads that differ
@@ -19,51 +20,101 @@ import SwiftExtract
 /// get a camelCase suffix derived from their parameter labels (e.g. `takeValueA`,
 /// `takeValueB`) so that Java can distinguish them.
 package struct JavaIdentifierFactory {
-  private var duplicates: Set<String> = []
+  private let resolvedNames: [ExtractedFunc: String]
 
-  package init() {}
+  package init(analysis: AnalysisResult) {
+    var names: [ExtractedFunc: String] = [:]
+    var requirements: [ExtractedNominalType: [ExtractedFunc]] = [:]
 
-  package init(_ methods: [ExtractedFunc]) {
-    self.init()
-    record(methods)
-  }
+    func resolve(_ type: ExtractedNominalType) -> [ExtractedFunc] {
+      if let cached = requirements[type] { return cached }
+      requirements[type] = [] // Break cycles in invalid inputs.
 
-  /// Analyze the given methods and record any base names that have conflicts.
-  private mutating func record(_ methods: [ExtractedFunc]) {
-    // Group methods by their Java base name.
-    var methodsByBaseName: [String: [ExtractedFunc]] = [:]
-    for method in methods {
-      methodsByBaseName[Self.javaBaseName(method), default: []].append(method)
+      let inherited = OrderedSet(analysis.inheritedProtocols(of: type).flatMap(resolve)).elements
+      let methods = type.initializers + type.variables + type.methods
+      Self.resolveNames(for: methods, inherited: inherited, into: &names)
+
+      if type.swiftNominal.kind == .protocol {
+        let all = methods + inherited
+        requirements[type] = all
+        return all
+      } else {
+        return []
+      }
     }
 
-    // For each group with 2+ methods, check if any two share the same
-    // Swift parameter types (which means identical Java parameter types).
-    for (baseName, group) in methodsByBaseName where group.count > 1 {
-      var seenSignatures: Set<String> = []
+    Self.resolveNames(for: analysis.extractedGlobalFuncs + analysis.extractedGlobalVariables, inherited: [], into: &names)
+    for type in analysis.extractedTypes.values {
+      _ = resolve(type)
+    }
+    self.resolvedNames = names
+  }
+
+
+  private static func resolveNames(
+    for methods: [ExtractedFunc],
+    inherited: [ExtractedFunc],
+    into names: inout [ExtractedFunc: String]
+  ) {
+    let requirements = Dictionary(grouping: inherited, by: javaBaseName)
+    struct MethodSignature: Hashable {
+      var javaName: String
+      var parameterTypes: [String]
+    }
+    var reservedSignatures: Set<MethodSignature> = []
+    for requirement in inherited {
+      guard let inheritedJavaName = names[requirement] else {
+        fatalError("Missing Java name for inherited requirement '\(requirement.swiftDecl.qualifiedNameForDebug)'")
+      }
+      reservedSignatures.insert(.init(javaName: inheritedJavaName, parameterTypes: parameterTypes(requirement)))
+    }
+
+    for (baseName, group) in Dictionary(grouping: methods, by: javaBaseName) {
+      // Overloads with different parameter types can keep the same Java name:
+      //   func foo(a: Int)     -> foo(long)
+      //   func foo(b: String)  -> foo(String)
+      //
+      // Overloads that differ only in argument labels need disambiguation:
+      //   func foo(a: Int)     -> fooA(long)
+      //   func foo(b: Int)     -> fooB(long)
+      let hasDuplicateSignatures = group.count > 1 && Set(group.map(parameterTypes)).count < group.count
       for method in group {
-        let key = method.functionSignature.parameters
-          .map { $0.type.description }
-          .joined(separator: ",")
-        if !seenSignatures.insert(key).inserted {
-          duplicates.insert(baseName)
-          break
+        if let requirement = requirements[baseName]?.first(where: method.satisfies) {
+          names[method] = names[requirement]
+          continue
         }
+
+        func conflicts(_ name: String) -> Bool {
+          if reservedSignatures.isEmpty {
+            return false // Fast path for types without inherited requirements.
+          }
+          return reservedSignatures.contains(.init(javaName: name, parameterTypes: parameterTypes(method)))
+        }
+
+        var name = safeMethodName(baseName)
+        if hasDuplicateSignatures || conflicts(name) {
+          name = safeMethodName(baseName + paramsSuffix(method))
+        }
+        // An unlabeled overload may still have the inherited name after suffixing.
+        while conflicts(name) {
+          name += "_"
+        }
+        names[method] = name
       }
     }
   }
 
-  package func needsSuffix(for baseName: String) -> Bool {
-    duplicates.contains(baseName)
+  private static func parameterTypes(_ method: ExtractedFunc) -> [String] {
+    method.functionSignature.parameters.map { $0.type.description }
   }
 
-  /// Compute the disambiguated Java method name for a declaration.
   package func makeJavaMethodName(_ decl: ExtractedFunc) -> String {
-    let baseName = Self.javaBaseName(decl)
-    var methodName = baseName + paramsSuffix(decl, baseName: baseName)
-    if Self.javaKeywords.contains(methodName) || Self.finalObjectMethods.contains(methodName) {
-      methodName += "_"
-    }
-    return methodName
+    // Synthetic declarations such as enum getAsCase helpers are created during translation.
+    resolvedNames[decl] ?? Self.safeMethodName(Self.javaBaseName(decl))
+  }
+
+  private static func safeMethodName(_ name: String) -> String {
+    javaKeywords.contains(name) || finalObjectMethods.contains(name) ? name + "_" : name
   }
 
   private static func javaBaseName(_ decl: ExtractedFunc) -> String {
@@ -75,17 +126,15 @@ package struct JavaIdentifierFactory {
     }
   }
 
-  private func paramsSuffix(_ decl: ExtractedFunc, baseName: String) -> String {
+  private static func paramsSuffix(_ decl: ExtractedFunc) -> String {
     switch decl.apiKind {
     case .getter, .subscriptGetter, .setter, .subscriptSetter:
       return ""
     case .prefixOperator, .postfixOperator:
       // A prefix and a postfix form of one operator, like `prefix func ...` and
       // `postfix func ...`, take the same parameter, so only the fixity tells them apart.
-      guard needsSuffix(for: baseName) else { return "" }
       return decl.apiKind == .prefixOperator ? "Prefix" : "Postfix"
     default:
-      guard needsSuffix(for: baseName) else { return "" }
       if decl.functionSignature.parameters.isEmpty {
         // A parameterless function that still conflicts (e.g. with a property
         // getter) gets a bare "_" so it compiles as a distinct Java method.
@@ -97,7 +146,7 @@ package struct JavaIdentifierFactory {
     }
   }
 
-  private static func javaOperatorName(_ swiftName: String) -> String {
+  static func javaOperatorName(_ swiftName: String) -> String {
     var index = swiftName.startIndex
     var javaName = ""
 

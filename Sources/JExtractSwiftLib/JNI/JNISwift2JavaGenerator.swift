@@ -69,8 +69,7 @@ package class JNISwift2JavaGenerator: Swift2JavaGenerator {
   /// Protocols that should be boxed to support returning them as `any P / some P`
   private(set) var existentialProtocolBoxes: [ExtractedNominalType] = []
 
-  /// Duplicate identifier tracking for the current batch of methods being generated.
-  var currentJavaIdentifiers: JavaIdentifierFactory = JavaIdentifierFactory()
+  let javaIdentifiers: JavaIdentifierFactory
 
   /// Because we need to write empty files for SwiftPM, keep track which files we didn't write yet,
   /// and write an empty file for those.
@@ -136,6 +135,7 @@ package class JNISwift2JavaGenerator: Swift2JavaGenerator {
     var expandedAnalysis = analysis
     expandedAnalysis.expandVariadicOverloads(maxOverloads: config.effectiveMaxVariadicOverloads)
     self.analysis = expandedAnalysis
+    self.javaIdentifiers = JavaIdentifierFactory(analysis: expandedAnalysis)
 
     // Every extracted protocol that also gets a plain Java `interface`
     // generated for it is eligible to be boxed as an existential.
@@ -169,15 +169,6 @@ extension JNISwift2JavaGenerator {
     "\(parameterName)$indirect"
   }
 
-  func inheritedProtocols(of type: ExtractedNominalType) -> [ExtractedNominalType] {
-    type.inheritedTypes
-      .compactMap(\.asNominalTypeDeclaration)
-      .filter { $0.kind == .protocol }
-      .compactMap {
-        self.analysis.extractedTypes[$0.qualifiedName]
-      }
-  }
-
   /// Whether `type` conforms to `Error` and is surfaced to Java as a `SwiftError` subclass.
   ///
   /// Types that never get a Java class or bridge (protocols, unspecialized generics,
@@ -208,9 +199,7 @@ extension JNISwift2JavaGenerator {
   /// (getters/setters), excluding statics and anything whose signature
   /// doesn't translate (e.g. referencing `Self`/associated types).
   func supportedProtocolRequirements(of type: ExtractedNominalType) -> [ExtractedFunc] {
-    (type.methods + type.variables).filter { requirement in
-      !requirement.isStatic && !requirement.isClass && self.translatedDecl(for: requirement) != nil
-    }
+    type.protocolInstanceRequirements.filter { self.translatedDecl(for: $0) != nil }
   }
 
   /// All wrappable requirements for `type` (a protocol), including those
@@ -226,7 +215,7 @@ extension JNISwift2JavaGenerator {
     while let current = queue.popLast() {
       guard visited.insert(ObjectIdentifier(current)).inserted else { continue }
       methods.append(contentsOf: self.supportedProtocolRequirements(of: current))
-      queue.append(contentsOf: inheritedProtocols(of: current))
+      queue.append(contentsOf: analysis.inheritedProtocols(of: current))
     }
     return methods
   }

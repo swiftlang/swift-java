@@ -105,19 +105,9 @@ extension JNISwift2JavaGenerator {
     }
   }
 
-  /// Reset the Java-identifier disambiguation factory for a new Java output
-  /// file. `JavaIdentifierFactory` scopes overload disambiguation per Java
-  /// class file, so every top-level `printXFile(&printer, ...)` method must
-  /// call this once before it emits anything the translator will name.
-  private func resetForNewOutputFile(_ methods: [ExtractedFunc]) {
-    self.currentJavaIdentifiers = JavaIdentifierFactory(methods)
-  }
-
   private func printExtractedModuleFile(_ printer: inout JavaPrinter) -> String {
     let filename = "\(self.swiftModuleName).java"
     logger.debug("Printing contents: \(filename)")
-
-    resetForNewOutputFile(self.analysis.extractedGlobalFuncs + self.analysis.extractedGlobalVariables)
 
     printHeader(&printer)
     printPackage(&printer)
@@ -173,8 +163,6 @@ extension JNISwift2JavaGenerator {
     let filename = "\(decl.effectiveJavaSimpleName).java"
     logger.debug("Printing contents: \(filename)")
 
-    resetForNewOutputFile(decl.initializers + decl.variables + decl.methods)
-
     printHeader(&printer)
     printPackage(&printer)
     printImports(&printer)
@@ -189,7 +177,7 @@ extension JNISwift2JavaGenerator {
   }
 
   private func printProtocol(_ printer: inout JavaPrinter, _ decl: ExtractedNominalType) {
-    var extends = self.inheritedProtocols(of: decl).map(\.effectiveJavaSimpleName)
+    var extends = self.analysis.inheritedProtocols(of: decl).map(\.effectiveJavaSimpleName)
 
     // If we cannot generate Swift wrappers
     // that allows the user to implement the wrapped interface in Java
@@ -224,8 +212,6 @@ extension JNISwift2JavaGenerator {
     assert(decl.swiftNominal.kind == .protocol, "Expected protocol, got \(decl.swiftNominal.kind): \(decl.qualifiedName)")
     let filename = "\(decl.swiftNominal.javaExistentialBoxName).java"
     logger.debug("Printing contents: \(filename)")
-
-    resetForNewOutputFile(self.allProtocolRequirementMethods(of: decl))
 
     printHeader(&printer)
     printPackage(&printer)
@@ -298,7 +284,7 @@ extension JNISwift2JavaGenerator {
     _ decl: ExtractedNominalType,
     _ method: ExtractedFunc
   ) {
-    guard var translated = try? self.javaTranslator.translate(method) else {
+    guard var translated = self.translatedDecl(for: method) else {
       self.logger.debug("Failed to translate protocol requirement for existential box: \(method)")
       return
     }
@@ -604,7 +590,7 @@ extension JNISwift2JavaGenerator {
     // Error types get `JNISwiftInstance` from their `SwiftError` base class.
     var implements = isErrorType ? [] : ["JNISwiftInstance"]
     // Only protocols that were actually extracted have a generated Java interface to implement.
-    implements += self.inheritedProtocols(of: decl).map(\.effectiveJavaSimpleName)
+    implements += self.analysis.inheritedProtocols(of: decl).map(\.effectiveJavaSimpleName)
     // Fully qualified so a user type named `SwiftError` cannot shadow it.
     let extendsClause = isErrorType ? " extends org.swift.swiftkit.core.SwiftError" : ""
     let implementsClause = implements.isEmpty ? "" : " implements \(implements.joined(separator: .comma))"

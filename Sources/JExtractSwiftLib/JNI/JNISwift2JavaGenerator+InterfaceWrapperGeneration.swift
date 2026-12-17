@@ -70,9 +70,7 @@ extension JNISwift2JavaGenerator {
     }
 
     struct Function {
-      let swiftFunctionName: String
-      let originalFunctionSignature: SwiftFunctionSignature
-      let swiftDecl: any DeclSyntaxProtocol
+      let method: ExtractedFunc
       let parameterConversions: [UpcallConversionStep]
       let resultConversion: UpcallConversionStep
     }
@@ -176,9 +174,7 @@ extension JNISwift2JavaGenerator {
       let result = try translateResult(function.functionSignature.result, methodName: function.name)
 
       return JavaInterfaceSwiftWrapper.Function(
-        swiftFunctionName: function.name,
-        originalFunctionSignature: function.functionSignature,
-        swiftDecl: function.swiftDecl,
+        method: function,
         parameterConversions: parameters,
         resultConversion: result
       )

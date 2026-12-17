@@ -669,6 +669,58 @@ final class MethodImportTests {
     )
   }
 
+  @Test("Global getter and function with the same Java name are disambiguated", arguments: [JExtractGenerationMode.jni, .ffm])
+  func globalGetterAndFunctionConflict(mode: JExtractGenerationMode) throws {
+    try assertOutput(
+      input: """
+        public var count: Int64 { get }
+        public func getCount() -> Int32
+        """,
+      mode,
+      .java,
+      expectedChunks: [
+        "public static long getCount()",
+        "public static int getCount_()",
+      ]
+    )
+  }
+
+  @Test("Overloads preserve protocol requirement names", arguments: [JExtractGenerationMode.jni, .ffm])
+  func protocolOverloads(mode: JExtractGenerationMode) throws {
+    try assertOutput(
+      input: """
+        public protocol Lookup {
+          func find(id: Int64) -> Int64
+          static func make(id: Int64) -> Int64
+          init(id: Int64)
+        }
+        public struct Store: Lookup {
+          public func find(id: Int64) -> Int64
+          public func find(index: Int64) -> Int64
+          public static func make(id: Int64) -> Int64
+          public static func make(index: Int64) -> Int64
+          public init(id: Int64)
+          public init(index: Int64)
+        }
+        """,
+      mode,
+      .java,
+      expectedChunks: [
+        "public long find(long id)",
+        "public long findIndex(long index)",
+        "public static long make(long id)",
+        "public static long makeIndex(long index)",
+        "public static Store init(long id,",
+        "public static Store initIndex(long index,",
+      ],
+      notExpectedChunks: [
+        "findId(",
+        "makeId(",
+        "initId(",
+      ]
+    )
+  }
+
   let overloadedInitializers_interfaceFile =
     """
     import Swift
@@ -829,4 +881,23 @@ final class MethodImportTests {
     )
   }
 
+  @Test("JNI: An unlabeled overload keeps the inherited Java name available for the parent requirement")
+  func unlabeledOverload() throws {
+    try assertOutput(
+      input: """
+        public protocol Parent {
+          func value(number: Int64) -> Int64
+        }
+        public protocol Child: Parent {
+          func value(_ text: Int64) -> Int64
+        }
+        """,
+      .jni,
+      .java,
+      expectedChunks: [
+        "public long value(long number);",
+        "public long value_(long text);",
+      ]
+    )
+  }
 }

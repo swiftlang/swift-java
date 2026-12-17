@@ -21,7 +21,25 @@ package typealias JavaClassName = String
 package typealias JavaFullyQualifiedClassName = String
 package typealias JavaPackageName = String
 
+extension AnalysisResult {
+  func inheritedProtocols(of type: ExtractedNominalType) -> [ExtractedNominalType] {
+    type.inheritedTypes.compactMap { inherited in
+      if let decl = inherited.asNominalTypeDeclaration,
+         decl.kind == .protocol,
+         let parent = extractedTypes[decl.qualifiedName],
+         parent.identity == decl.identity {
+        return parent
+      }
+      return nil
+    }
+  }
+}
+
 extension ExtractedNominalType {
+  var protocolInstanceRequirements: [ExtractedFunc] {
+    (methods + variables).filter { !$0.isStatic && !$0.isClass }
+  }
+
   /// Structured Java-output-facing type name — "FishBox" for a specialization
   /// registered via `typealias FishBox = Box<Fish>`, the qualified base name
   /// for a non-specialized type. For Java generation that's also the

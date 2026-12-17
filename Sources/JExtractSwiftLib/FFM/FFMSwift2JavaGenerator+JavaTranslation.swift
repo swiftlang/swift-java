@@ -29,7 +29,7 @@ extension FFMSwift2JavaGenerator {
       let translation = JavaTranslation(
         config: self.config,
         knownTypes: SwiftKnownTypes(symbolTable: lookupContext.symbolTable),
-        javaIdentifiers: self.currentJavaIdentifiers
+        javaIdentifiers: self.javaIdentifiers
       )
       translated = try translation.translate(decl)
     } catch {
@@ -168,7 +168,7 @@ extension FFMSwift2JavaGenerator {
   struct JavaTranslation {
     let config: Configuration
     var knownTypes: SwiftKnownTypes
-    var javaIdentifiers: JavaIdentifierFactory
+    let javaIdentifiers: JavaIdentifierFactory
 
     init(config: Configuration, knownTypes: SwiftKnownTypes, javaIdentifiers: JavaIdentifierFactory) {
       self.config = config

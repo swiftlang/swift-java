@@ -35,7 +35,7 @@ extension JNISwift2JavaGenerator {
       protocolWrappers: self.interfaceProtocolWrappers,
       logger: self.logger,
       errorTypes: self.swiftErrorTypes,
-      javaIdentifiers: self.currentJavaIdentifiers
+      javaIdentifiers: self.javaIdentifiers
     )
   }
 
@@ -136,7 +136,7 @@ extension JNISwift2JavaGenerator {
         protocolWrappers: self.interfaceProtocolWrappers,
         logger: self.logger,
         errorTypes: self.swiftErrorTypes,
-        javaIdentifiers: self.currentJavaIdentifiers,
+        javaIdentifiers: self.javaIdentifiers,
       )
       translated = try translation.translate(enumCase: decl)
     } catch {
@@ -159,7 +159,7 @@ extension JNISwift2JavaGenerator {
     let logger: Logger
     /// Module-qualified identities of extracted types that are surfaced to Java as `SwiftError` exceptions.
     let errorTypes: Set<SwiftNominalIdentity>
-    var javaIdentifiers: JavaIdentifierFactory
+    let javaIdentifiers: JavaIdentifierFactory
     var resultArenaName = ArenaParameterName.caller
 
     func translate(enumCase: ExtractedEnumCase) throws -> TranslatedEnumCase {
