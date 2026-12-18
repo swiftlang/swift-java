@@ -138,8 +138,12 @@ struct JNIEnumTests {
 
   @Test
   func generatesCases_java() throws {
+    var config = Configuration()
+    config.memoryManagementMode = .allowGlobalAutomatic
+
     try assertOutput(
       input: source,
+      config: config,
       .jni,
       .java,
       detectChunkByInitialLines: 1,
@@ -149,6 +153,11 @@ struct JNIEnumTests {
         public record FirstCase() implements Case {}
         public record SecondCase(java.lang.String arg0) implements Case {}
         public record ThirdCase(long x, int y, MyValue arg2) implements Case {}
+        """,
+        """
+        public Case getCase() {
+          return getCase(SwiftMemoryManagement.DEFAULT_SWIFT_JAVA_AUTO_ARENA);
+        }
         """,
         """
         public Case getCase(SwiftArena swiftArena) {

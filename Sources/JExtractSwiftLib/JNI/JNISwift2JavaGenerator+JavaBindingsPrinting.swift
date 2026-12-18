@@ -682,6 +682,13 @@ extension JNISwift2JavaGenerator {
       self.translatedEnumCase(for: $0)
     }.contains(where: \.requiresSwiftArena)
 
+    if config.effectiveMemoryManagementMode.requiresGlobalArena && requiresSwiftArena {
+      printer.printBraceBlock("public Case\(caseGenericClause) getCase()") { printer in
+        printer.print("return getCase(SwiftMemoryManagement.DEFAULT_SWIFT_JAVA_AUTO_ARENA);")
+      }
+      printer.println()
+    }
+
     printer.printBraceBlock("public Case\(caseGenericClause) getCase(\(requiresSwiftArena ? "SwiftArena swiftArena" : ""))") { printer in
       printer.printBraceBlock("return switch (this.getDiscriminator())", .semicolonNewLine) { printer in
         for enumCase in decl.cases {
