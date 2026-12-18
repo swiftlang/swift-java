@@ -36,6 +36,10 @@ public func labeledTuple() -> (x: Int32, y: Int32) {
 }
 // snippet.end
 
+public func maybeLabeledTuple(present: Bool) -> (x: Int32, y: Int32)? {
+  present ? (x: 10, y: 20) : nil
+}
+
 public func echoSingleTuple(input: (String)) -> (String) {
   input
 }
