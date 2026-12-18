@@ -41,3 +41,9 @@ extension Box where Element == Fish {
 
 public typealias FishBox = Box<Fish>
 // snippet.end
+
+extension Box: Comparable {
+  public static func < (lhs: Box<Element>, rhs: Box<Element>) -> Bool {
+    lhs.count < rhs.count
+  }
+}

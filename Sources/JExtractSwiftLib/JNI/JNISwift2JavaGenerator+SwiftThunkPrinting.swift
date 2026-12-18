@@ -349,13 +349,9 @@ extension JNISwift2JavaGenerator {
       }
     }
 
-    for method in type.methods {
-      printSwiftFunctionThunk(&printer, method)
-      printer.println()
-    }
-
-    for variable in type.variables {
-      printSwiftFunctionThunk(&printer, variable)
+    // Java skips static members of unspecialized generic types, so nothing would call their thunks.
+    for member in type.methods + type.variables where !isEffectivelyGeneric || !member.isStaticOrClass {
+      printSwiftFunctionThunk(&printer, member)
       printer.println()
     }
 
@@ -1190,23 +1186,16 @@ extension JNISwift2JavaGenerator {
       }
     }
 
+    let members = (type.variables + type.methods).filter { !$0.isStaticOrClass }
     printer.printBraceBlock("protocol \(protocolName)") { printer in
-      for variable in type.variables {
-        printFunctionDecl(&printer, decl: variable, skipMethodBody: true)
-      }
-
-      for method in type.methods {
-        printFunctionDecl(&printer, decl: method, skipMethodBody: true)
+      for member in members {
+        printFunctionDecl(&printer, decl: member, skipMethodBody: true)
       }
     }
     printer.println()
     printer.printBraceBlock("extension \(type.swiftNominal.qualifiedName): \(protocolName)") { printer in
-      for variable in type.variables {
-        printFunctionDecl(&printer, decl: variable, skipMethodBody: false)
-      }
-
-      for method in type.methods {
-        printFunctionDecl(&printer, decl: method, skipMethodBody: false)
+      for member in members {
+        printFunctionDecl(&printer, decl: member, skipMethodBody: false)
       }
     }
   }
@@ -1277,6 +1266,8 @@ extension SwiftNominalTypeDeclaration {
 }
 
 extension ExtractedFunc {
+  fileprivate var isStaticOrClass: Bool { isStatic || isClass }
+
   fileprivate var openerMethodName: String {
     let prefix =
       switch apiKind {

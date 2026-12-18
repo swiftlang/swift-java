@@ -193,12 +193,20 @@ struct JNIGenericTypeTests {
   }
 
   @Test
-  func generateOpenerForGenericStaticMethod() throws {
+  func genericStaticMembersHaveNoThunks() throws {
     let input =
       #"""
-      public struct Box<Element> {
+      public struct Box<Element>: Equatable {
+        public var count: Int
+        public static var shared: Int { 0 }
         public static func describeElement() -> String {
           "\(Element.self)"
+        }
+        public static func == (lhs: Box<Element>, rhs: Box<Element>) -> Bool {
+          lhs.count == rhs.count
+        }
+        public static func == <Other>(lhs: Box<Element>, rhs: Box<Other>) -> Bool {
+          lhs.count == rhs.count
         }
       }
       """#
@@ -211,22 +219,21 @@ struct JNIGenericTypeTests {
       expectedChunks: [
         """
         protocol _SwiftModule_Box_opener {
-          static func _describeElement(environment: JNIEnvironment!, thisClass: JNITypes.jclass) -> JNITypes.jstring?
+          static func _get_count(environment: JNIEnvironment!, thisClass: JNITypes.jclass, selfPointer: jlong) -> jlong
+          static func _set_count(environment: JNIEnvironment!, thisClass: JNITypes.jclass, newValue: jlong, selfPointer: jlong)
         }
-        """,
-        #"""
-        extension Box: _SwiftModule_Box_opener {
-          static func _describeElement(environment: JNIEnvironment!, thisClass: JNITypes.jclass) -> JNITypes.jstring? {
-            return Box<Element>.describeElement().getJNILocalRefValue(in: environment)
-          }
-        }
-        """#,
+        """
+      ],
+      notExpectedChunks: [
+        "shared",
+        "describeElement",
+        "isEqual",
       ]
     )
   }
 
   @Test
-  func generatesOpenerForVariadicGenericStaticMethod() throws {
+  func variadicGenericStaticMembersHaveNoThunks() throws {
     let input =
       #"""
       public struct VariadicBox<each T> {
@@ -244,16 +251,11 @@ struct JNIGenericTypeTests {
       expectedChunks: [
         """
         protocol _SwiftModule_VariadicBox_opener {
-          static func _describe(environment: JNIEnvironment!, thisClass: JNITypes.jclass) -> JNITypes.jstring?
         }
-        """,
-        #"""
-        extension VariadicBox: _SwiftModule_VariadicBox_opener {
-          static func _describe(environment: JNIEnvironment!, thisClass: JNITypes.jclass) -> JNITypes.jstring? {
-            return VariadicBox<repeat each T>.describe().getJNILocalRefValue(in: environment)
-          }
-        }
-        """#,
+        """
+      ],
+      notExpectedChunks: [
+        "describe"
       ]
     )
   }
