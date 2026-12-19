@@ -40,8 +40,7 @@ package class FFMSwift2JavaGenerator: Swift2JavaGenerator {
   /// Cached Java translation result. 'nil' indicates failed translation.
   var translatedDecls: [ExtractedFunc: TranslatedFunctionDecl?] = [:]
 
-  /// Duplicate identifier tracking for the current batch of methods being generated.
-  var currentJavaIdentifiers: JavaIdentifierFactory = JavaIdentifierFactory()
+  let javaIdentifiers: JavaIdentifierFactory
 
   /// Which Java class to use for `findOrThrow` native symbol lookup
   package enum SymbolLookupTarget {
@@ -121,6 +120,7 @@ package class FFMSwift2JavaGenerator: Swift2JavaGenerator {
     var expandedAnalysis = analysis
     expandedAnalysis.expandVariadicOverloads(maxOverloads: config.effectiveMaxVariadicOverloads)
     self.analysis = expandedAnalysis
+    self.javaIdentifiers = JavaIdentifierFactory(analysis: expandedAnalysis)
   }
 
   func generate() throws {
@@ -231,10 +231,6 @@ extension FFMSwift2JavaGenerator {
     printPackage(&printer)
     printImports(&printer)
 
-    self.currentJavaIdentifiers = JavaIdentifierFactory(
-      self.analysis.extractedGlobalFuncs + self.analysis.extractedGlobalVariables
-    )
-
     printModuleClass(&printer) { printer in
 
       for decl in analysis.extractedGlobalVariables {
@@ -253,10 +249,6 @@ extension FFMSwift2JavaGenerator {
     printHeader(&printer)
     printPackage(&printer)
     printImports(&printer) // TODO: we could have some imports be driven from types used in the generated decl
-
-    self.currentJavaIdentifiers = JavaIdentifierFactory(
-      decl.initializers + decl.variables + decl.methods
-    )
 
     let isErrorType = decl.swiftNominal.isSwiftJavaErrorType
     self.currentSymbolLookup = isErrorType ? .swiftRuntime : .module

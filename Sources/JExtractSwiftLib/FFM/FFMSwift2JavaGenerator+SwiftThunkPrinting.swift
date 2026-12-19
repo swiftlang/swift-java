@@ -147,10 +147,6 @@ extension FFMSwift2JavaGenerator {
 
     self.lookupContext.symbolTable.printImportedModules(&printer)
 
-    self.currentJavaIdentifiers = JavaIdentifierFactory(
-      self.analysis.extractedGlobalFuncs + self.analysis.extractedGlobalVariables
-    )
-
     for thunk in stt.renderGlobalThunks() {
       printer.print(thunk)
       printer.println()
@@ -168,10 +164,6 @@ extension FFMSwift2JavaGenerator {
 
   package func printSwiftThunkSources(_ printer: inout SwiftPrinter, ty: ExtractedNominalType) throws {
     let stt = SwiftThunkTranslator(self)
-
-    self.currentJavaIdentifiers = JavaIdentifierFactory(
-      ty.initializers + ty.variables + ty.methods
-    )
 
     for thunk in stt.renderThunks(forType: ty) {
       printer.print("\(thunk)")

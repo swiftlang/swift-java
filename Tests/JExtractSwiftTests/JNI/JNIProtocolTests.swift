@@ -82,6 +82,104 @@ struct JNIProtocolTests {
       public func makeChild() -> any ChildProtocol
     """
 
+  private let inheritedOverloads = """
+    public protocol Parent {
+      func value(number: Int64) -> Int64
+    }
+    public protocol Child: Parent {
+      func value(text: Int64) -> Int64
+    }
+    public struct Concrete: Child {
+      public func value(number: Int64) -> Int64
+      public func value(text: Int64) -> Int64
+      public func value(other: Int64) -> Int64
+    }
+    public func makeChild() -> any Child
+    """
+
+  @Test
+  func inheritedOverloads_java() throws {
+    try assertOutput(
+      input: inheritedOverloads,
+      config: config,
+      .jni,
+      .java,
+      detectChunkByInitialLines: 1,
+      expectedChunks: [
+        """
+        public interface Parent extends SwiftDowncastable {
+          ...
+          public long value(long number);
+        }
+        """,
+        """
+        public interface Child extends Parent, SwiftDowncastable {
+          ...
+          public long valueText(long text);
+        }
+        """,
+        "public long value(long number) {",
+        "public long valueText(long text) {",
+        "public long valueOther(long other) {",
+      ],
+      notExpectedChunks: [
+        "valueNumber(",
+        "value(long text)",
+      ]
+    )
+  }
+
+  @Test
+  func inheritedOverloads_swift() throws {
+    try assertOutput(
+      input: inheritedOverloads,
+      config: config,
+      .jni,
+      .swift,
+      expectedChunks: [
+        "Java_com_example_swift_ChildBox__00024value__JJJ",
+        "Java_com_example_swift_ChildBox__00024valueText__JJJ",
+        "Java_com_example_swift_Concrete__00024value__",
+        "Java_com_example_swift_Concrete__00024valueText__",
+        "Java_com_example_swift_Concrete__00024valueOther__",
+        "_javaChildInterface.valueText(text)",
+      ],
+      notExpectedChunks: [
+        "__00024valueNumber__"
+      ]
+    )
+  }
+
+  @Test
+  func witnessInheritsSuffixWithoutLocalOverloads() throws {
+    var config = Configuration()
+    config.swiftModule = "SwiftModule"
+    let analyzer = makeSwiftJavaAnalyzer(config: config)
+    try analyzer.analyze(
+      path: "/fake/Store.swift",
+      text: """
+        public protocol Lookup {
+          func find(id: Int64) -> Int64
+          func find(index: Int64) -> Int64
+        }
+        extension Lookup {
+          public func find(index: Int64) -> Int64 { index }
+        }
+        public struct Store: Lookup {
+          public func find(id: Int64) -> Int64 { id }
+        }
+        """
+    )
+
+    let names = JavaIdentifierFactory(analysis: analyzer.result)
+
+    let lookup = try #require(analyzer.result.extractedTypes["Lookup"])
+    #expect(lookup.methods.map(names.makeJavaMethodName) == ["findId", "findIndex"])
+
+    let store = try #require(analyzer.result.extractedTypes["Store"])
+    #expect(store.methods.map(names.makeJavaMethodName) == ["findId"])
+  }
+
   @Test
   func generatesJavaInterface() throws {
     try assertOutput(

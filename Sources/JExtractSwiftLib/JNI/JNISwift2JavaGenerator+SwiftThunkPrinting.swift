@@ -183,7 +183,7 @@ extension JNISwift2JavaGenerator {
     _ printer: inout SwiftPrinter,
     _ translatedWrapper: JavaInterfaceSwiftWrapper,
   ) throws {
-    let inheritedWrappers = self.inheritedProtocols(of: translatedWrapper.importedType).compactMap { self.interfaceProtocolWrappers[$0] }
+    let inheritedWrappers = self.analysis.inheritedProtocols(of: translatedWrapper.importedType).compactMap { self.interfaceProtocolWrappers[$0] }
     let inheritedTypes = [translatedWrapper.swiftName] + inheritedWrappers.map(\.wrapperName)
 
     printer.printBraceBlock("protocol \(translatedWrapper.wrapperName): \(inheritedTypes.joined(separator: .comma))") { printer in
@@ -218,35 +218,29 @@ extension JNISwift2JavaGenerator {
     _ function: JavaInterfaceSwiftWrapper.Function,
     inside wrapper: JavaInterfaceSwiftWrapper,
   ) throws {
-    guard
-      let protocolMethod = wrapper.importedType.methods.first(where: {
-        $0.functionSignature == function.originalFunctionSignature
-      })
-    else {
-      fatalError("Failed to find protocol method")
-    }
-    guard let translatedDecl = self.translatedDecl(for: protocolMethod) else {
+    let signature = function.method.functionSignature
+    guard let translatedDecl = self.translatedDecl(for: function.method) else {
       throw JavaTranslationError.protocolWasNotExtracted
     }
 
-    printer.printBraceBlock(function.swiftDecl.signatureString) { printer in
-      let resultType = function.originalFunctionSignature.result.type
+    printer.printBraceBlock(function.method.swiftDecl.signatureString) { printer in
+      let resultType = signature.result.type
       let returnStmt = !resultType.isVoid ? "return " : ""
       // If the protocol function is non-throwing, we have no option but to force try.
       // The error thrown by `withLocalFrame` is an OOM error anyway.
-      let withLocalFrameTryKeyword = function.originalFunctionSignature.isThrowing ? "try" : "try!"
+      let withLocalFrameTryKeyword = signature.isThrowing ? "try" : "try!"
 
       // Push a local JNI frame so refs created during this upcall are freed on exit.
       // When called from a Swift async context (e.g. cooperative thread pool) there is
       // no enclosing JNI frame, so refs would otherwise accumulate indefinitely. When
       // called from a Java-initiated native call there is already a frame, but pushing
       // a sub-frame still frees refs earlier and prevents overflow within a single call.
-      let paramCount = function.originalFunctionSignature.parameters.count
+      let paramCount = signature.parameters.count
       let estimatedRefCount = paramCount * 2 + 4
       printer.print("let environment$ = try! JavaVirtualMachine.shared().environment()")
       printer.printBraceBlock("\(returnStmt)\(withLocalFrameTryKeyword) environment$.withLocalFrame(capacity: \(estimatedRefCount))") { printer in
         var upcallArguments = zip(
-          function.originalFunctionSignature.parameters,
+          signature.parameters,
           function.parameterConversions,
         ).map { param, conversion in
           // Wrap-java does not extract parameter names, so no labels
@@ -259,9 +253,9 @@ extension JNISwift2JavaGenerator {
           upcallArguments.append("JavaSwiftArena.defaultAutoArena")
         }
 
-        let tryClause = function.originalFunctionSignature.isThrowing ? "try " : ""
+        let tryClause = signature.isThrowing ? "try " : ""
         let javaUpcall =
-          "\(tryClause)\(wrapper.javaInterfaceVariableName).\(function.swiftFunctionName)(\(upcallArguments.joined(separator: .comma)))"
+          "\(tryClause)\(wrapper.javaInterfaceVariableName).\(translatedDecl.name)(\(upcallArguments.joined(separator: .comma)))"
 
         let result = function.resultConversion.render(&printer, javaUpcall)
         printer.print("\(returnStmt)\(result)")
@@ -292,10 +286,6 @@ extension JNISwift2JavaGenerator {
   private func printGlobalSwiftThunkSources(_ printer: inout SwiftPrinter) throws {
     printHeader(&printer)
 
-    self.currentJavaIdentifiers = JavaIdentifierFactory(
-      self.analysis.extractedGlobalFuncs + self.analysis.extractedGlobalVariables
-    )
-
     for decl in analysis.extractedGlobalFuncs {
       printSwiftFunctionThunk(&printer, decl)
       printer.println()
@@ -310,10 +300,6 @@ extension JNISwift2JavaGenerator {
   private func printNominalTypeThunks(_ printer: inout SwiftPrinter, _ type: ExtractedNominalType) throws {
     printHeader(&printer)
     printer.println()
-
-    self.currentJavaIdentifiers = JavaIdentifierFactory(
-      type.initializers + type.variables + type.methods
-    )
 
     switch type.swiftNominal.kind {
     case .actor, .class, .enum, .struct:
@@ -393,7 +379,7 @@ extension JNISwift2JavaGenerator {
     let boxParentName = SwiftQualifiedTypeName(type.swiftNominal.javaExistentialBoxName)
 
     for method in self.allProtocolRequirementMethods(of: type) {
-      guard var translated = try? self.javaTranslator.translate(method) else {
+      guard var translated = self.translatedDecl(for: method) else {
         self.logger.debug("Failed to translate protocol requirement for existential box dispatch thunk: \(method)")
         continue
       }
