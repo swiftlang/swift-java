@@ -48,14 +48,14 @@ struct JNIJobjectBridgeTests {
           }
         """,
         """
-        struct _JNIBridge_ReefFish: JextractedTypeBridge {
-          typealias SwiftType = ReefFish
+        public struct _JNIBridge_ReefFish: JextractedTypeBridge {
+          public typealias SwiftType = ReefFish
 
-          static var javaClass: JNITypes.jclass {
+          public static var javaClass: JNITypes.jclass {
             _JNI_ReefFish.javaClass
           } 
 
-          static var wrapMemoryAddressUnsafe: jmethodID {
+          public static var wrapMemoryAddressUnsafe: jmethodID {
             _JNI_ReefFish.wrapMemoryAddressUnsafe
           }
         }
@@ -82,12 +82,12 @@ struct JNIJobjectBridgeTests {
       detectChunkByInitialLines: 1,
       expectedChunks: [
         """
-        struct _JNIBridge_MyID<T: Hashable, U>: JextractedGenericTypeBridge {
-          typealias SwiftType = MyID<T, U>
+        public struct _JNIBridge_MyID<T: Hashable, U>: JextractedGenericTypeBridge {
+          public typealias SwiftType = MyID<T, U>
         """,
         """
-        struct _JNIBridge_MyValue<T, O, E>: JextractedGenericTypeBridge where O : Swift.Comparable, E : Swift.Error {
-          typealias SwiftType = MyValue<T, O, E>
+        public struct _JNIBridge_MyValue<T, O, E>: JextractedGenericTypeBridge where O : Swift.Comparable, E : Swift.Error {
+          public typealias SwiftType = MyValue<T, O, E>
         """,
         """
         return SwiftModule.f().dictionaryGetJNIValue(in: environment, keyBridge: _JNIBridge_MyID<Int, Bool>.self, valueBridge: _JNIBridge_MyValue<Int, Bool, Never>.self)
@@ -108,12 +108,37 @@ struct JNIJobjectBridgeTests {
       detectChunkByInitialLines: 1,
       expectedChunks: [
         """
-        struct _JNIBridge_VariadicBox<each T>: JextractedGenericTypeBridge {
-          typealias SwiftType = VariadicBox<repeat each T>
+        public struct _JNIBridge_VariadicBox<each T>: JextractedGenericTypeBridge {
+          public typealias SwiftType = VariadicBox<repeat each T>
         """,
         """
         return SwiftModule.f().dictionaryGetJNIValue(in: environment, keyBridge: JavaBoxableBridge<Int>.self, valueBridge: _JNIBridge_VariadicBox<Int, String>.self)
         """,
+      ]
+    )
+  }
+
+  /// A module extending another module's type uses that module's public bridge instead of declaring one.
+  @Test
+  func extensionOfDependencyTypeDoesNotRedeclareTheBridge() throws {
+    try assertOutput(
+      input: """
+        import DependencyLib
+
+        extension Leg {
+          public func label() -> String { "" }
+        }
+        """,
+      .jni,
+      .swift,
+      swiftModuleName: "PrimaryLib",
+      dependencySwiftSources: ["DependencyLib": "public struct Leg {}"],
+      moduleJavaPackages: ["DependencyLib": "com.example.dep"],
+      expectedChunks: [
+        "func Java_com_example_swift_Leg__00024label__J("
+      ],
+      notExpectedChunks: [
+        "struct _JNIBridge_Leg"
       ]
     )
   }

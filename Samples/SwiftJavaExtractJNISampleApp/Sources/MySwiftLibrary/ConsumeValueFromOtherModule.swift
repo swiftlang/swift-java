@@ -19,3 +19,8 @@ import MySwiftDependencyLibrary
 public func consumeValueFromOtherModule(_ v: ValueInDependencyModule) -> Int32 {
   v.value + 1
 }
+
+// A dictionary of another module's type uses that module's type bridge
+public func valuesFromOtherModule() -> [String: ValueInDependencyModule] {
+  ["a": ValueInDependencyModule(value: 1), "b": ValueInDependencyModule(value: 2)]
+}
