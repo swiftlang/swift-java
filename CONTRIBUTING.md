@@ -57,11 +57,12 @@ A good patch is:
 
 #### Swift style and API design
 
-- **Prefer named types over complex tuples.** Define a small `struct` or `enum` instead of passing or returning multi-field named tuples.
-- **Use existing domain typealiases** (such as `JavaClassName` and `JavaFullyQualifiedTypeName`) instead of raw `String` where they clarify what a value represents.
+- **Follow existing naming patterns and concentions.** Since the source generator layers are often somewhat repetitive in nature, follow existing naming conventions: including `render...` for String returning partial results and `print...` accepting a code printer to print pieces of code.
 - **Keep predicates small and language-oriented.** Expose reusable predicates named after language concepts (for example `hasFailableInitializer`, `hasThrowingInitializer`, `hasAsyncInitializer`) and combine them with `!` / `&&` at the call site, rather than adding single-use helpers.
 - **Centralize configuration defaults on `Configuration`.** Add `effective<OptionName>` computed properties on `Configuration` instead of repeating `config.someOption ?? defaultValue` across callers.
+- **Use existing domain type-aliases** (such as `JavaClassName` and `JavaFullyQualifiedTypeName`) instead of raw `String` where they clarify what a value represents.
 - **Avoid raw array indexing.** Prefer `.first`, pattern matching, or an explicit `precondition` with a clear message instead of `array[0]`.
+- **Include meaningful debug logs.** Debug logs should be helpful to developers and tools analyzing where a generation step failed, be precise but do not dump entire AST nodes in log messages.
 
 #### Naming and Java idioms
 
@@ -161,7 +162,7 @@ When adding or changing user-facing features, update the corresponding DocC arti
 
 #### Use symlinked snippets from real tests
 
-Do not copy-paste Swift or Java signatures into documentation articles. Instead, pull snippets directly from compiled, tested code in `Samples/`:
+Do not copy-paste Swift or Java examples into documentation. Instead, reference snippets from compiled and tested code in `Samples/`:
 
 1. Wrap the relevant code in a sample or test file with slice markers:
    ```swift
@@ -169,7 +170,7 @@ Do not copy-paste Swift or Java signatures into documentation articles. Instead,
    public func example() -> Int64 { 42 }
    // snippet.end
    ```
-2. Add a symlink in `Snippets/` pointing to that sample/test file. Never edit or add standalone files directly in `Snippets/` (see `Snippets/__DO_NOT_EDIT_SYMLINK_ONLY__`).
+2. Add a symlink in `Snippets/` pointing to that sample/test file. Never edit or add standalone files directly in `Snippets/`.
 3. Reference the slice in DocC with `@Snippet(path: "Snippets/<SymlinkName>", slice: "myFeature")`.
 
 #### Document `Configuration` options with examples
@@ -187,55 +188,6 @@ CI will validate "soundness" of all contributions, this includes checks for:
 - **License headers:** Every new source file (Swift, Java, Kotlin, shell scripts) must include the standard Swift.org Apache 2.0 license header.
 - **Formatting:** Format Swift sources with swift-format according to the project's style (`.swift-format`).
 - **Focused diffs:** Avoid committing unrelated files.
-
-### Run CI checks locally
-
-You can run the Github Actions workflows locally using
-[act](https://github.com/nektos/act). To run all the jobs that run on a pull
-request, use the following command:
-
-```
-% act pull_request
-```
-
-To run just a single job, use `workflow_call -j <job>`, and specify the inputs
-the job expects. For example, to run just shellcheck:
-
-```
-% act workflow_call -j soundness --input shell_check_enabled=true
-```
-
-To bind-mount the working directory to the container, rather than a copy, use
-`--bind`. For example, to run just the formatting, and have the results
-reflected in your working directory:
-
-```
-% act --bind workflow_call -j soundness --input format_check_enabled=true
-```
-
-If you'd like `act` to always run with certain flags, these can be placed in
-an `.actrc` file either in the current working directory or your home
-directory, for example:
-
-```
---container-architecture=linux/amd64
---remote-name upstream
---action-offline-mode
-```
-
-For frequent contributors, we recommend running the soundness checks before pushing. You can wire that up as a [git pre-push hook](https://git-scm.com/book/en/v2/Customizing-Git-Git-Hooks):
-
-```bash
-cat << 'EOF' > .git/hooks/pre-push
-#!/bin/sh
-exec act workflow_call -j soundness --input format_check_enabled=true --input shell_check_enabled=true
-EOF
-chmod +x .git/hooks/pre-push
-```
-
-This only allows the `git push` to complete if the checks pass.
-
-In the case of formatting issues, `git add` the formatting changes and attempt the push again.
 
 ### Related repositories
 
