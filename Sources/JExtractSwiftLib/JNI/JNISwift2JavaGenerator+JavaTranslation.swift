@@ -1516,6 +1516,7 @@ extension JNISwift2JavaGenerator {
       parameterName: String,
       genericParameters: [SwiftGenericParameterDeclaration],
       genericRequirements: [SwiftGenericRequirement],
+      lambdaNames: JavaLambdaParameterNames = JavaLambdaParameterNames(),
     ) throws -> TranslatedParameter {
       let parameterAnnotations: [JavaAnnotation] = getJavaTypeAnnotations(swiftType: elementType, config: config)
 
@@ -1529,16 +1530,34 @@ extension JNISwift2JavaGenerator {
           throw JavaTranslationError.unsupportedSwiftType(elementType)
         }
 
+        let rowName = lambdaNames.next("row")
         let innerParam = try translateArrayParameter(
           elementType: innerElement,
           parameterName: parameterName,
           genericParameters: genericParameters,
-          genericRequirements: genericRequirements
+          genericRequirements: genericRequirements,
+          lambdaNames: lambdaNames
         )
         let innerJavaType = innerParam.parameter.type.javaType
+        let nonNull = JavaNativeConversionStep.requireNonNull(.placeholder, message: "\(parameterName) must not be null")
+        if case .requireNonNull(.placeholder, _) = innerParam.conversion {
+          return TranslatedParameter(
+            parameter: JavaParameter(name: parameterName, type: .array(innerJavaType), annotations: parameterAnnotations),
+            conversion: nonNull
+          )
+        }
+        // Rows of wrapped values: convert each row to its pointers, like a one-dimensional array.
         return TranslatedParameter(
           parameter: JavaParameter(name: parameterName, type: .array(innerJavaType), annotations: parameterAnnotations),
-          conversion: .requireNonNull(.placeholder, message: "\(parameterName) must not be null")
+          conversion: .method(
+            .method(
+              .arraysStream(nonNull),
+              function: "map",
+              arguments: [.lambda(args: [rowName], body: .replacingPlaceholder(innerParam.conversion, placeholder: rowName))]
+            ),
+            function: "toArray",
+            arguments: [.constant("\(innerJavaType.replacingArrayElement(with: .long))[]::new")]
+          )
         )
 
       case .nominal(let nominalType):
@@ -1589,6 +1608,7 @@ extension JNISwift2JavaGenerator {
       elementType: SwiftType,
       genericParameters: [SwiftGenericParameterDeclaration],
       genericRequirements: [SwiftGenericRequirement],
+      lambdaNames: JavaLambdaParameterNames = JavaLambdaParameterNames(),
     ) throws -> TranslatedResult {
       let annotations: [JavaAnnotation] = getJavaTypeAnnotations(swiftType: elementType, config: config)
 
@@ -1602,17 +1622,38 @@ extension JNISwift2JavaGenerator {
           throw JavaTranslationError.unsupportedSwiftType(elementType)
         }
 
+        let rowName = lambdaNames.next("row")
         let innerResult = try translateArrayResult(
           elementType: innerElement,
           genericParameters: genericParameters,
-          genericRequirements: genericRequirements
+          genericRequirements: genericRequirements,
+          lambdaNames: lambdaNames
         )
+        if case .placeholder = innerResult.conversion {
+          return TranslatedResult(
+            javaType: .array(innerResult.javaType),
+            nativeJavaType: .array(innerResult.javaType),
+            annotations: annotations,
+            outParameters: [],
+            conversion: .placeholder
+          )
+        }
+        // Rows of wrapped values: wrap each row's pointers, like a one-dimensional array.
         return TranslatedResult(
           javaType: .array(innerResult.javaType),
-          nativeJavaType: .array(innerResult.javaType),
+          nativeJavaType: .array(innerResult.nativeJavaType),
           annotations: annotations,
           outParameters: [],
-          conversion: .placeholder
+          conversion: .method(
+            .method(
+              .arraysStream(.placeholder),
+              function: "map",
+              arguments: [.lambda(args: [rowName], body: .replacingPlaceholder(innerResult.conversion, placeholder: rowName))]
+            ),
+            function: "toArray",
+            // Erased like the one-dimensional case: Java has no generic array creation (`Box<Long>[][]::new`).
+            arguments: [.constant("\(innerResult.javaType.erasingTypeArguments)[]::new")]
+          )
         )
 
       case .nominal(let nominalType):
@@ -1651,6 +1692,7 @@ extension JNISwift2JavaGenerator {
           genericRequirements: genericRequirements,
         )
         // We assume this is a JExtract class.
+        let pointerName = lambdaNames.next("pointer")
         return TranslatedResult(
           javaType: .array(javaType),
           nativeJavaType: .array(.long),
@@ -1662,8 +1704,8 @@ extension JNISwift2JavaGenerator {
               function: "mapToObj",
               arguments: [
                 .lambda(
-                  args: ["pointer"],
-                  body: .wrapMemoryAddressUnsafe(.constant("pointer"), javaType, arena: resultArenaName),
+                  args: [pointerName],
+                  body: .wrapMemoryAddressUnsafe(.constant(pointerName), javaType, arena: resultArenaName),
                 )
               ],
             ),
@@ -2359,5 +2401,41 @@ extension JNISwift2JavaGenerator {
     ) -> JavaTranslationError {
       .emptyTuple(file: _file, line: _line)
     }
+  }
+}
+
+extension JavaType {
+  /// This array type with its innermost element replaced: `Item[][]` with `long` is `long[][]`.
+  fileprivate func replacingArrayElement(with element: JavaType) -> JavaType {
+    if case .array(let inner) = self {
+      return .array(inner.replacingArrayElement(with: element))
+    }
+    return element
+  }
+
+  /// This type without generic arguments, as `T[]::new` needs: `Box<Long>[]` is `Box[]`.
+  fileprivate var erasingTypeArguments: JavaType {
+    switch self {
+    case .array(let inner):
+      .array(inner.erasingTypeArguments)
+    case .class(let package, let name, _):
+      .class(package: package, name: name)
+    default:
+      self
+    }
+  }
+}
+
+/// Names the parameters of the Java lambdas a conversion introduces. Nested conversions share one
+/// instance, so each lambda gets its own name: Java rejects a lambda parameter that shadows an
+/// enclosing one. The `$` keeps them apart from the method's parameters, whose names come from
+/// Swift identifiers and can't contain it.
+final class JavaLambdaParameterNames {
+  private var count = 0
+
+  /// `row$0`, then `row$1`, ...
+  func next(_ base: String) -> String {
+    defer { count += 1 }
+    return "\(base)$\(count)"
   }
 }
