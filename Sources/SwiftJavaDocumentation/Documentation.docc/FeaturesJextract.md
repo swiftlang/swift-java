@@ -136,6 +136,30 @@ generated Java wrapper type.
    }
 }
 
+### Default arguments
+
+In JNI mode, a function or initializer with trailing default arguments gets one
+Java overload for each argument a caller can leave out. Swift fills in the
+default value, so the default expression is never translated to Java:
+
+```swift
+public func greeting(name: String = "world", excited: Bool = false) -> String
+```
+
+```java
+MySwiftLibrary.greeting();             // "Hello, world."
+MySwiftLibrary.greeting("Ana");        // "Hello, Ana."
+MySwiftLibrary.greeting("Ana", true);  // "Hello, Ana!"
+```
+
+An overload whose Java parameter types match another method's, such as
+`f(before: Int64, flag: Bool = false)` next to `f(after: Int64)`, is kept and
+named after its argument labels (`fBefore`, `fAfter`), like declared overloads
+that differ only in their labels. An overload is left out, with a warning, when
+the Swift call without those arguments could also resolve to another
+declaration (`f()` next to `f(a: Int = 0)`). A defaulted parameter that isn't
+trailing (`f(a: Int = 0, b: Int)`) must still be passed.
+
 ### Throwing functions
 
 Throwing Swift functions are imported as Java methods that throw exceptions.
