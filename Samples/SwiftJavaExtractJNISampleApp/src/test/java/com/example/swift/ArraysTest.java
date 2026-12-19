@@ -180,6 +180,24 @@ public class ArraysTest {
     }
 
     @Test
+    void nestedObjectArray3() {
+        try (var arena = SwiftArena.ofConfined()) {
+            MySwiftClass[][][] input = new MySwiftClass[][][] {
+                { { MySwiftClass.init(1, 2, arena) }, { MySwiftClass.init(3, 4, arena), MySwiftClass.init(5, 6, arena) } },
+                { }
+            };
+            MySwiftClass[][][] result = MySwiftLibrary.nestedObjectArray3(input, arena);
+            assertEquals(2, result.length);
+            assertEquals(2, result[0].length);
+            assertEquals(0, result[1].length);
+            assertEquals(1, result[0][0].length);
+            assertEquals(2, result[0][1].length);
+            assertEquals(1, result[0][0][0].getX());
+            assertEquals(6, result[0][1][1].getY());
+        }
+    }
+
+    @Test
     void nestedStringArray() {
         String[][] input = new String[][] {
             { "hello", "world" },

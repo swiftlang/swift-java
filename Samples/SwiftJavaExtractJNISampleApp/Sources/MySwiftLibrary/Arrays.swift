@@ -81,3 +81,7 @@ public func maybeLongArray(present: Bool) -> [Int64]? {
 public func nestedObjectArray(array: [[MySwiftClass]]) -> [[MySwiftClass]] {
   array
 }
+
+public func nestedObjectArray3(array: [[[MySwiftClass]]]) -> [[[MySwiftClass]]] {
+  array
+}
