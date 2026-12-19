@@ -59,6 +59,18 @@ extension ExtractedNominalType {
   }
 
   package var javaGenericClause: String { outputGenericClause }
+
+  /// The input file whose `+SwiftJava.swift` output holds this type's thunks: the file declaring it or,
+  /// for a type another module declares, the first file of `swiftModuleName` that extends it. A build
+  /// compiles one output per input file of the module, so an output named after another module's file
+  /// would not be built. Known types, like Foundation's, keep their own output, which the build expects too.
+  package func thunkSourceFilePath(swiftModuleName: String) -> String {
+    guard swiftNominal.moduleName != swiftModuleName, swiftNominal.knownTypeKind == nil else {
+      return sourceFilePath
+    }
+    let members = initializers + methods + variables
+    return members.lazy.compactMap(\.sourceFilePath).first ?? sourceFilePath
+  }
 }
 
 // ==== -----------------------------------------------------------------------
