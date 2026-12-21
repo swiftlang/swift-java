@@ -381,8 +381,6 @@ struct JNIEnumTests {
 }
 
 extension JNIEnumTests {
-  /// A case with a closure payload, which Java can't receive, is kept without it: Java can still create
-  /// it, recognize it, and call the enum's methods on it.
   var unbridgedPayloadSource: String {
     """
     public enum Policy {

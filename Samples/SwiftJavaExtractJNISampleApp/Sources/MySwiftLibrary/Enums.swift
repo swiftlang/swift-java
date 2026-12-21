@@ -45,7 +45,6 @@ public enum ComplexAssociatedValues {
   case array([String])
 }
 
-/// A case with a closure payload: Java can create it and call the enum's methods, but can't read the closure back.
 public enum EnumWithClosurePayload {
   case all
   case custom((Int64) -> Bool)
