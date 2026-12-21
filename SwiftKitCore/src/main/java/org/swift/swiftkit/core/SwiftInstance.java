@@ -47,7 +47,10 @@ public interface SwiftInstance {
      * use-after-free errors.
      */
     default void $ensureAlive() {
-        if (this.$cleanup().isDestroyed()) {
+        // $cleanup() is still null while the constructor is creating the cleanup, because
+        // $createCleanup() reads $memoryAddress(), which calls $ensureAlive().
+        SwiftInstanceCleanup cleanup = this.$cleanup();
+        if (cleanup != null && cleanup.isDestroyed()) {
             throw new IllegalStateException("Attempted to call method on already destroyed instance of " + getClass().getSimpleName() + "!");
         }
     }
