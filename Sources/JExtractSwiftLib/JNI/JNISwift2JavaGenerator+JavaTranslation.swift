@@ -58,8 +58,8 @@ extension JNISwift2JavaGenerator {
       translated = nil
     }
 
-    if let candidate = translated, collidesWithThrowableMember(candidate, of: decl) {
-      translated = nil
+    if let candidate = translated {
+      translated = resolveThrowableMember(candidate, of: decl)
     }
 
     translatedDecls[decl] = translated
@@ -94,27 +94,45 @@ extension JNISwift2JavaGenerator {
 
   /// Whether `translated`, a member of an error type, would clash with a `java.lang.Throwable` method
   /// on the generated exception class, in which case it is skipped with a warning.
-  private func collidesWithThrowableMember(_ translated: TranslatedFunctionDecl, of decl: ExtractedFunc) -> Bool {
+  private func resolveThrowableMember(_ translated: TranslatedFunctionDecl, of decl: ExtractedFunc) -> TranslatedFunctionDecl? {
     guard let parent = decl.parentType?.asNominalTypeDeclaration,
       self.swiftErrorTypes.contains(parent.identity),
       translated.translatedFunctionSignature.parameters.isEmpty,
       Self.throwableMemberNames.contains(translated.name)
     else {
-      return false
+      return translated
     }
 
-    // `getMessage()`/`getLocalizedMessage()` returning a String naturally override the Throwable ones.
-    let isStringOverride =
-      ["getMessage", "getLocalizedMessage"].contains(translated.name)
-      && translated.translatedFunctionSignature.result.javaType == .javaLangString
-    if isStringOverride {
-      return false
+    let resultJavaType = translated.translatedFunctionSignature.result.javaType
+    if ["getMessage", "getLocalizedMessage"].contains(translated.name)
+      && [.javaLangString, .optional(.javaLangString)].contains(resultJavaType)
+      && !translated.isStatic
+      && !translated.isThrowing
+    {
+      var translated = translated
+      // Rewrite `Optional<String>` to a nullable `String` to match Throwable's method signature.
+      if resultJavaType == .optional(.javaLangString) {
+        translated.translatedFunctionSignature.result = TranslatedResult(
+          javaType: .javaLangString,
+          nativeJavaType: .javaLangString,
+          outParameters: [],
+          conversion: .placeholder
+        )
+        translated.nativeFunctionSignature.result = NativeResult(
+          javaType: .javaLangString,
+          conversion: .getJNIValue(.optionalChain(.placeholder)),
+          outParameters: []
+        )
+      }
+
+      translated.translatedFunctionSignature.result.annotations.append(JavaAnnotation(className: "Override"))
+      return translated
     }
 
     self.logger.warning(
       "Skipping '\(parent.qualifiedName).\(translated.name)': it collides with 'java.lang.Throwable.\(translated.name)()' on the generated exception class."
     )
-    return true
+    return nil
   }
 
   func translatedEnumCase(

@@ -99,4 +99,13 @@ public class ThrowTest {
         ExecutionException ex = assertThrows(ExecutionException.class, future::get);
         assertInstanceOf(MySwiftError.class, ex.getCause());
     }
+
+    @Test
+    void optionalErrorMessages() {
+        Exception error = assertThrows(Exception.class, () -> {
+            MySwiftLibrary.throwServerError();
+        });
+        assertEquals("Not available", error.getMessage());
+        assertEquals("NOT AVAILABLE", error.getLocalizedMessage());
+    }
 }

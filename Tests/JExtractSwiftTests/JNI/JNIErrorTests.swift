@@ -68,14 +68,31 @@ struct JNIErrorTests {
     )
   }
 
-  @Test
-  func errorTypes_keepsStringMessage() throws {
+  @Test(arguments: ["String", "String?"])
+  func errorTypes_keepsStringMessage(_ type: String) throws {
     try assertOutput(
-      input: source,
+      input: """
+        public struct MyError: Error {
+          public var message: \(type)
+          public var localizedMessage: \(type) { get }
+        }
+        """,
       .jni,
       .java,
+      detectChunkByInitialLines: 2,
       expectedChunks: [
-        "public java.lang.String getMessage() {"
+        """
+        @Override
+        public java.lang.String getMessage() {
+          return MyError.$getMessage(this.$memoryAddress());
+        }
+        """,
+        """
+        @Override
+        public java.lang.String getLocalizedMessage() {
+          return MyError.$getLocalizedMessage(this.$memoryAddress());
+        }
+        """,
       ]
     )
   }
