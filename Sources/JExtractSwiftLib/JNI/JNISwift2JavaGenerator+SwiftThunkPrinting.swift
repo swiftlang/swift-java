@@ -362,14 +362,14 @@ extension JNISwift2JavaGenerator {
     guard part.isPrimaryOutput else { return }
 
     let isNeverLike = type.swiftNominal.kind == .enum && type.cases.isEmpty // Never types cannot be values, so ignore them
-    if !type.isSpecialization && !isNeverLike {
+    // Only the module that declares the type prints its cache, bridge and error conformance, not one extending it:
+    // the extending module uses the declaring module's bridge, and a second conformance would be redundant.
+    let isDeclaredInThisModule = type.swiftNominal.moduleName == swiftModuleName
+    if !type.isSpecialization && !isNeverLike && isDeclaredInThisModule {
       printJNICache(&printer, type)
       printer.println()
-      // The bridge is public: only the module that declares the type prints it, not one extending it.
-      if type.swiftNominal.moduleName == swiftModuleName {
-        printNominalJavaBridge(&printer, type)
-        printer.println()
-      }
+      printNominalJavaBridge(&printer, type)
+      printer.println()
 
       if self.isSwiftErrorType(type) && !self.inheritsThrowableErrorConformance(type) {
         printThrowableErrorConformance(&printer, type)

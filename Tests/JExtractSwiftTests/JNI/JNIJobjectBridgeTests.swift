@@ -183,9 +183,10 @@ struct JNIJobjectBridgeTests {
     )
   }
 
-  /// A module extending another module's type uses that module's public bridge instead of declaring one.
+  /// A module extending another module's type uses that module's cache, bridge and error conformance instead of
+  /// declaring its own.
   @Test
-  func extensionOfDependencyTypeDoesNotRedeclareTheBridge() throws {
+  func extensionOfDependencyTypeOnlyPrintsItsMembers() throws {
     try assertOutput(
       input: """
         import DependencyLib
@@ -193,17 +194,29 @@ struct JNIJobjectBridgeTests {
         extension Leg {
           public func label() -> String { "" }
         }
+
+        extension LegError {
+          public func label() -> String { "" }
+        }
         """,
       .jni,
       .swift,
       swiftModuleName: "PrimaryLib",
-      dependencySwiftSources: ["DependencyLib": "public struct Leg {}"],
+      dependencySwiftSources: [
+        "DependencyLib": """
+        public struct Leg {}
+        public struct LegError: Error {}
+        """
+      ],
       moduleJavaPackages: ["DependencyLib": "com.example.dep"],
       expectedChunks: [
-        "func Java_com_example_swift_Leg__00024label__J("
+        "func Java_com_example_swift_Leg__00024label__J(",
+        "func Java_com_example_swift_LegError__00024label__J(",
       ],
       notExpectedChunks: [
-        "struct _JNIBridge_Leg"
+        "enum _JNI_Leg",
+        "struct _JNIBridge_Leg",
+        "extension LegError: _JNIThrowableError",
       ]
     )
   }
