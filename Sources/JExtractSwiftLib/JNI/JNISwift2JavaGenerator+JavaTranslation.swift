@@ -931,7 +931,7 @@ extension JNISwift2JavaGenerator {
             return TranslatedParameter(
               parameter: JavaParameter(
                 name: parameterName,
-                type: JavaType(className: translatedClass),
+                type: translatedClass,
                 annotations: parameterAnnotations,
               ),
               conversion: .commaSeparated([
@@ -1183,7 +1183,7 @@ extension JNISwift2JavaGenerator {
               let javaType = JNIJavaTypeTranslator.translate(knownType: wrappedKnownKind, config: self.config),
               let optionalType = javaType.optionalType
             {
-              return .class(package: nil, name: optionalType)
+              return optionalType
             }
 
             let wrappedType = try translateGenericTypeParameter(
@@ -1406,7 +1406,7 @@ extension JNISwift2JavaGenerator {
           if let javaType = JNIJavaTypeTranslator.translate(knownType: knownType, config: self.config),
             javaType.implementsJavaValue
           {
-            guard let returnType = javaType.optionalType, let optionalClass = javaType.optionalWrapperType else {
+            guard let returnType = javaType.optionalType, let optionalClass = returnType.fullyQualifiedClassName else {
               break
             }
 
@@ -1414,7 +1414,7 @@ extension JNISwift2JavaGenerator {
             // so the return JNI value will be (value, discriminator)
             if let nextIntergralTypeWithSpaceForByte = javaType.nextIntergralTypeWithSpaceForByte {
               return TranslatedResult(
-                javaType: .class(package: nil, name: returnType),
+                javaType: returnType,
                 nativeJavaType: nextIntergralTypeWithSpaceForByte.javaType,
                 annotations: parameterAnnotations,
                 outParameters: [],
@@ -1431,7 +1431,7 @@ extension JNISwift2JavaGenerator {
               // Otherwise, we return the result as normal, but
               // use an indirect return for the discriminator.
               return TranslatedResult(
-                javaType: .class(package: nil, name: returnType),
+                javaType: returnType,
                 nativeJavaType: javaType,
                 annotations: parameterAnnotations,
                 outParameters: [
@@ -1503,7 +1503,7 @@ extension JNISwift2JavaGenerator {
         ] + wrappedValueResult.outParameters,
         conversion: .toOptionalFromIndirectReturn(
           discriminatorName: .constant(discriminatorName),
-          optionalClass: "Optional",
+          optionalClass: "java.util.Optional",
           nativeResultJavaType: wrappedValueResult.nativeJavaType,
           toValue: wrappedValueResult.conversion,
           resultName: resultName

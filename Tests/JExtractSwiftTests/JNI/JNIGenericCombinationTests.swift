@@ -59,7 +59,7 @@ struct JNIGenericCombinationTests {
             byte[] result$_discriminator$ = new byte[1];
             org.swift.swiftkit.core._OutSwiftGenericInstance resultWrapped$ = new org.swift.swiftkit.core._OutSwiftGenericInstance();
             SwiftModule.$makeStringIDOptional(value, result$_discriminator$, resultWrapped$);
-            return (result$_discriminator$[0] == 1) ? Optional.of(MyID.<java.lang.String>wrapMemoryAddressUnsafe(resultWrapped$.selfPointer, resultWrapped$.selfTypePointer, swiftArena)) : Optional.empty();
+            return (result$_discriminator$[0] == 1) ? java.util.Optional.of(MyID.<java.lang.String>wrapMemoryAddressUnsafe(resultWrapped$.selfPointer, resultWrapped$.selfTypePointer, swiftArena)) : java.util.Optional.empty();
           }
           """,
           """

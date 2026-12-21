@@ -50,7 +50,7 @@ struct JNIOptionalResultTypeTests {
       .jni,
       .java,
       expectedChunks: [
-        "public java.util.Optional<LabeledTuple_getTeamScores_primary_secondary<OptionalLong, OptionalLong>> getTeamScores() {",
+        "public java.util.Optional<LabeledTuple_getTeamScores_primary_secondary<java.util.OptionalLong, java.util.OptionalLong>> getTeamScores() {",
         "public static final class LabeledTuple_getTeamScores_primary_secondary<T0, T1>",
       ]
     )
