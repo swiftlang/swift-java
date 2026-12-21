@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 import JExtractSwiftLib
+import SwiftJavaConfigurationShared
 import Testing
 
 @Suite
@@ -113,6 +114,70 @@ struct JNIJobjectBridgeTests {
         """,
         """
         return SwiftModule.f().dictionaryGetJNIValue(in: environment, keyBridge: JavaBoxableBridge<Int>.self, valueBridge: _JNIBridge_VariadicBox<Int, String>.self)
+        """,
+      ]
+    )
+  }
+
+  /// The bridge names its type in `SwiftType`, so it is no more visible than the type and the types around it.
+  @Test
+  func bridgeIsNoMoreVisibleThanItsType() throws {
+    var config = Configuration()
+    config.minimumInputAccessLevelMode = .internal
+
+    try assertOutput(
+      input: """
+        struct ReefFish {}
+
+        package struct PondFish {}
+
+        package struct FishTank {
+          public struct Filter {}
+        }
+        """,
+      config: config,
+      .jni,
+      .swift,
+      detectChunkByInitialLines: 1,
+      expectedChunks: [
+        """
+        struct _JNIBridge_ReefFish: JextractedTypeBridge {
+          typealias SwiftType = ReefFish
+
+          static var javaClass: JNITypes.jclass {
+            _JNI_ReefFish.javaClass
+          }
+
+          static var wrapMemoryAddressUnsafe: jmethodID {
+            _JNI_ReefFish.wrapMemoryAddressUnsafe
+          }
+        }
+        """,
+        """
+        package struct _JNIBridge_PondFish: JextractedTypeBridge {
+          package typealias SwiftType = PondFish
+
+          package static var javaClass: JNITypes.jclass {
+            _JNI_PondFish.javaClass
+          }
+
+          package static var wrapMemoryAddressUnsafe: jmethodID {
+            _JNI_PondFish.wrapMemoryAddressUnsafe
+          }
+        }
+        """,
+        """
+        package struct _JNIBridge_FishTank_Filter: JextractedTypeBridge {
+          package typealias SwiftType = FishTank.Filter
+
+          package static var javaClass: JNITypes.jclass {
+            _JNI_FishTank_Filter.javaClass
+          }
+
+          package static var wrapMemoryAddressUnsafe: jmethodID {
+            _JNI_FishTank_Filter.wrapMemoryAddressUnsafe
+          }
+        }
         """,
       ]
     )
