@@ -973,25 +973,46 @@ extension JNISwift2JavaGenerator {
       }
     let parentProtocol = isEffectivelyGeneric ? "JextractedGenericTypeBridge" : "JextractedTypeBridge"
 
-    // Public: another module's thunks use it when they pass this type in a collection.
+    // As visible as the type: another module's thunks use it when they pass this type in a collection.
+    let access = bridgeAccessModifier(for: type.swiftNominal)
     let bridgeDeclaration =
       if let bridgeWhereClause {
-        "public struct \(bridgeName)\(bridgeGenericClause): \(parentProtocol) \(bridgeWhereClause)"
+        "\(access)struct \(bridgeName)\(bridgeGenericClause): \(parentProtocol) \(bridgeWhereClause)"
       } else {
-        "public struct \(bridgeName)\(bridgeGenericClause): \(parentProtocol)"
+        "\(access)struct \(bridgeName)\(bridgeGenericClause): \(parentProtocol)"
       }
 
     printer.printBraceBlock(bridgeDeclaration) { printer in
-      printer.print("public typealias SwiftType = \(bridgedSwiftType)")
+      printer.print("\(access)typealias SwiftType = \(bridgedSwiftType)")
       printer.println()
-      printer.printBraceBlock("public static var javaClass: JNITypes.jclass") { printer in
+      printer.printBraceBlock("\(access)static var javaClass: JNITypes.jclass") { printer in
         printer.print("\(cacheName).javaClass")
       }
       printer.println()
-      printer.printBraceBlock("public static var wrapMemoryAddressUnsafe: jmethodID") { printer in
+      printer.printBraceBlock("\(access)static var wrapMemoryAddressUnsafe: jmethodID") { printer in
         printer.print("\(cacheName).wrapMemoryAddressUnsafe")
       }
     }
+  }
+
+  /// The access modifier, with a trailing space, for the bridge of `nominal`.
+  ///
+  /// The bridge names the type in its `SwiftType`, so it can't be more visible than the type,
+  /// and a nested type is no more visible than the types it's nested in.
+  /// Internal and package types can be extracted with `minimumInputAccessLevelMode` or `@JavaExport`.
+  private func bridgeAccessModifier(for nominal: SwiftNominalTypeDeclaration) -> String {
+    var modifier = "public "
+    var current: SwiftNominalTypeDeclaration? = nominal
+    while let decl = current {
+      if !decl.syntax.isAtLeast(.public, in: nil) {
+        guard decl.syntax.isAtLeast(.package, in: nil) else {
+          return ""
+        }
+        modifier = "package "
+      }
+      current = decl.parent
+    }
+    return modifier
   }
 
   private func printHeader(_ printer: inout SwiftPrinter) {
