@@ -58,12 +58,28 @@ extension JNISwift2JavaGenerator {
     let moduleFilenameBase = "\(self.swiftModuleName)Module+SwiftJava"
     let moduleFilename = "\(moduleFilenameBase).swift"
 
+    let filteredTypes: [String: ExtractedNominalType]
+    if let singleType = config.singleType {
+      filteredTypes = self.analysis.extractedTypes.filter { $0.key == singleType }
+    } else {
+      filteredTypes = self.analysis.extractedTypes
+    }
+    let plan = ThunkFilePlan(
+      types: filteredTypes.values,
+      swiftModuleName: self.swiftModuleName,
+      hasModuleFile: config.singleType == nil,
+    )
+
     do {
       // Skip the module-level .swift file when generating for a single type
       if config.singleType == nil {
         logger.trace("Printing swift module class: \(moduleFilename)")
 
+        emittedProtocolParameterWrappers.removeAll()
         try printGlobalSwiftThunkSources(&printer)
+
+        // Type-level thunks of types a dependency declares, which have no input file of their own here
+        printThunkParts(&printer, plan.moduleFileParts, filename: moduleFilename, withHeader: false)
 
         if let outputFile = try printer.writeContents(
           outputDirectory: self.swiftOutputDirectory,
@@ -79,40 +95,14 @@ extension JNISwift2JavaGenerator {
       // We have to write all types to their corresponding output file that matches the file they were declared in,
       // because otherwise SwiftPM plugins will not pick up files apropriately -- we expect 1 output +SwiftJava.swift file for every input.
 
-      let filteredTypes: [String: ExtractedNominalType]
-      if let singleType = config.singleType {
-        filteredTypes = self.analysis.extractedTypes.filter { $0.key == singleType }
-      } else {
-        filteredTypes = self.analysis.extractedTypes
-      }
-
-      for group: (key: String, value: [Dictionary<String, ExtractedNominalType>.Element]) in Dictionary(
-        grouping: filteredTypes,
-        by: { $0.value.sourceFilePath },
-      ) {
+      for (path, parts) in plan.inputFileParts {
         emittedProtocolParameterWrappers.removeAll()
-        logger.warning("Writing types in file group: \(group.key): \(group.value.map(\.key))")
+        logger.warning("Writing types in file group: \(path): \(parts.map(\.type.qualifiedName))")
 
-        let extractedTypesForThisFile = group.value
-          .map(\.value)
-          .sorted(by: { $0.qualifiedName < $1.qualifiedName })
-
-        let inputFileName = "\(group.key)".split { $0 == "/" || $0 == "\\" }.last ?? "__Unknown.swift"
+        let inputFileName = "\(path)".split { $0 == "/" || $0 == "\\" }.last ?? "__Unknown.swift"
         let filename = "\(inputFileName)".replacing(/\.swift(interface)?/, with: "+SwiftJava.swift")
 
-        for ty in extractedTypesForThisFile {
-          logger.info("Printing Swift thunks for type: \(ty.effectiveJavaName.bold)")
-          printer.printSeparator("Thunks for \(ty.effectiveJavaName)")
-
-          do {
-            try printNominalTypeThunks(&printer, ty)
-          } catch {
-            logger.warning(
-              "Failed to print to Swift thunks for type'\(ty.effectiveJavaName)' to '\(filename)', error: \(error)"
-            )
-          }
-
-        }
+        printThunkParts(&printer, parts, filename: filename, withHeader: true)
 
         logger.warning("Write Swift thunks file: \(filename.bold)")
         do {
@@ -297,33 +287,59 @@ extension JNISwift2JavaGenerator {
     }
   }
 
-  private func printNominalTypeThunks(_ printer: inout SwiftPrinter, _ type: ExtractedNominalType) throws {
-    printHeader(&printer)
-    printer.println()
+  private func printThunkParts(
+    _ printer: inout SwiftPrinter,
+    _ parts: [ThunkFilePart],
+    filename: String,
+    withHeader: Bool,
+  ) {
+    for part in parts {
+      let ty = part.type
+      logger.info("Printing Swift thunks for type: \(ty.effectiveJavaName.bold)")
+      printer.printSeparator("Thunks for \(ty.effectiveJavaName)")
+
+      do {
+        try printNominalTypeThunks(&printer, part, withHeader: withHeader)
+      } catch {
+        logger.warning(
+          "Failed to print to Swift thunks for type'\(ty.effectiveJavaName)' to '\(filename)', error: \(error)"
+        )
+      }
+    }
+  }
+
+  private func printNominalTypeThunks(_ printer: inout SwiftPrinter, _ part: ThunkFilePart, withHeader: Bool) throws {
+    let type = part.type
+    if withHeader {
+      printHeader(&printer)
+      printer.println()
+    }
 
     switch type.swiftNominal.kind {
     case .actor, .class, .enum, .struct:
-      printConcreteTypeThunks(&printer, type)
+      printConcreteTypeThunks(&printer, part)
     case .protocol:
+      // Protocols are never split (see `thunkFileParts`).
       try printProtocolThunks(&printer, type)
     }
   }
 
-  private func printConcreteTypeThunks(_ printer: inout SwiftPrinter, _ type: ExtractedNominalType) {
+  private func printConcreteTypeThunks(_ printer: inout SwiftPrinter, _ part: ThunkFilePart) {
+    let type = part.type
     // Specialized types are treated as concrete even if the underlying Swift type is generic
     let isEffectivelyGeneric = type.swiftNominal.isGeneric && !type.isSpecialization
 
-    if isEffectivelyGeneric {
+    if part.isPrimaryOutput && isEffectivelyGeneric {
       printOpenerProtocol(&printer, type)
       printer.println()
     }
 
-    for initializer in type.initializers {
+    for initializer in type.initializers where part.includes(initializer) {
       printSwiftFunctionThunk(&printer, initializer)
       printer.println()
     }
 
-    if type.swiftNominal.kind == .enum {
+    if part.isPrimaryOutput && type.swiftNominal.kind == .enum {
       printEnumRawDiscriminator(&printer, type)
       printer.println()
 
@@ -336,10 +352,14 @@ extension JNISwift2JavaGenerator {
     }
 
     // Java skips static members of unspecialized generic types, so nothing would call their thunks.
-    for member in type.methods + type.variables where !isEffectivelyGeneric || !member.isStaticOrClass {
+    for member in type.methods + type.variables
+    where part.includes(member) && (!isEffectivelyGeneric || !member.isStaticOrClass) {
       printSwiftFunctionThunk(&printer, member)
       printer.println()
     }
+
+    // Everything below is type-level: caches, bridges and accessors go in one file only.
+    guard part.isPrimaryOutput else { return }
 
     let isNeverLike = type.swiftNominal.kind == .enum && type.cases.isEmpty // Never types cannot be values, so ignore them
     if !type.isSpecialization && !isNeverLike {

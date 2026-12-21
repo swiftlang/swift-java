@@ -48,6 +48,18 @@ extension FFMSwift2JavaGenerator {
   }
 
   package func writeSwiftThunkSources(printer: inout SwiftPrinter) throws {
+    let filteredTypes: [String: ExtractedNominalType]
+    if let singleType = config.singleType {
+      filteredTypes = self.analysis.extractedTypes.filter { $0.key == singleType }
+    } else {
+      filteredTypes = self.analysis.extractedTypes
+    }
+    let plan = ThunkFilePlan(
+      types: filteredTypes.values,
+      swiftModuleName: self.swiftModuleName,
+      hasModuleFile: config.singleType == nil,
+    )
+
     // Skip global thunks when generating for a single type
     if config.singleType == nil {
       let moduleFilenameBase = "\(self.swiftModuleName)Module+SwiftJava"
@@ -56,6 +68,9 @@ extension FFMSwift2JavaGenerator {
         log.debug("Printing contents: \(moduleFilename)")
 
         try printGlobalSwiftThunkSources(&printer)
+
+        // Type-level thunks of types a dependency declares, which have no input file of their own here
+        printThunkParts(&printer, plan.moduleFileParts, filename: moduleFilename)
 
         if let outputFile = try printer.writeContents(
           outputDirectory: self.swiftOutputDirectory,
@@ -74,24 +89,10 @@ extension FFMSwift2JavaGenerator {
     // We have to write all types to their corresponding output file that matches the file they were declared in,
     // because otherwise SwiftPM plugins will not pick up files apropriately -- we expect 1 output +SwiftJava.swift file for every input.
 
-    let filteredTypes: [String: ExtractedNominalType]
-    if let singleType = config.singleType {
-      filteredTypes = self.analysis.extractedTypes.filter { $0.key == singleType }
-    } else {
-      filteredTypes = self.analysis.extractedTypes
-    }
+    for (path, parts) in plan.inputFileParts {
+      log.warning("Writing types in file group: \(path): \(parts.map(\.type.qualifiedName))")
 
-    for group: (key: String, value: [Dictionary<String, ExtractedNominalType>.Element]) in Dictionary(
-      grouping: filteredTypes,
-      by: { $0.value.sourceFilePath },
-    ) {
-      log.warning("Writing types in file group: \(group.key): \(group.value.map(\.key))")
-
-      let extractedTypesForThisFile = group.value
-        .map(\.value)
-        .sorted(by: { $0.qualifiedName < $1.qualifiedName })
-
-      let inputFileName = "\(group.key)".split { $0 == "/" || $0 == "\\" }.last ?? "__Unknown.swift"
+      let inputFileName = "\(path)".split { $0 == "/" || $0 == "\\" }.last ?? "__Unknown.swift"
       let filename = "\(inputFileName)".replacing(/\.swift(interface)?/, with: "+SwiftJava.swift")
 
       // Print file header before all type thunks
@@ -105,17 +106,7 @@ extension FFMSwift2JavaGenerator {
       )
       self.lookupContext.symbolTable.printImportedModules(&printer)
 
-      for ty in extractedTypesForThisFile {
-        log.info("Printing Swift thunks for type: \(ty.qualifiedName.bold)")
-        printer.printSeparator("Thunks for \(ty.qualifiedName)")
-
-        do {
-          try printSwiftThunkSources(&printer, ty: ty)
-        } catch {
-          log.warning("Failed to print to Swift thunks for type'\(ty.qualifiedName)' to '\(filename)', error: \(error)")
-        }
-
-      }
+      printThunkParts(&printer, parts, filename: filename)
 
       log.warning("Write Swift thunks file: \(filename.bold)")
       do {
@@ -129,6 +120,20 @@ extension FFMSwift2JavaGenerator {
         }
       } catch {
         log.warning("Failed to write to Swift thunks: \(filename), error: \(error)")
+      }
+    }
+  }
+
+  private func printThunkParts(_ printer: inout SwiftPrinter, _ parts: [ThunkFilePart], filename: String) {
+    for part in parts {
+      let ty = part.type
+      log.info("Printing Swift thunks for type: \(ty.qualifiedName.bold)")
+      printer.printSeparator("Thunks for \(ty.qualifiedName)")
+
+      do {
+        try printSwiftThunkSources(&printer, part: part)
+      } catch {
+        log.warning("Failed to print to Swift thunks for type'\(ty.qualifiedName)' to '\(filename)', error: \(error)")
       }
     }
   }
@@ -163,9 +168,13 @@ extension FFMSwift2JavaGenerator {
   }
 
   package func printSwiftThunkSources(_ printer: inout SwiftPrinter, ty: ExtractedNominalType) throws {
+    try printSwiftThunkSources(&printer, part: ThunkFilePart(wholeOf: ty))
+  }
+
+  package func printSwiftThunkSources(_ printer: inout SwiftPrinter, part: ThunkFilePart) throws {
     let stt = SwiftThunkTranslator(self)
 
-    for thunk in stt.renderThunks(forType: ty) {
+    for thunk in stt.renderThunks(for: part) {
       printer.print("\(thunk)")
       printer.print("")
     }
@@ -198,28 +207,33 @@ struct SwiftThunkTranslator {
   }
 
   /// Render all the thunks that make Swift methods accessible to Java.
-  func renderThunks(forType nominal: ExtractedNominalType) -> [DeclSyntax] {
+  func renderThunks(for part: ThunkFilePart) -> [DeclSyntax] {
+    let nominal = part.type
     var decls: [DeclSyntax] = []
     decls.reserveCapacity(
       1 + nominal.initializers.count + nominal.variables.count + nominal.methods.count
     )
 
-    decls.append(renderSwiftTypeAccessor(nominal))
+    if part.isPrimaryOutput {
+      decls.append(renderSwiftTypeAccessor(nominal))
+    }
 
-    for decl in nominal.initializers {
+    for decl in nominal.initializers where part.includes(decl) {
       decls.append(contentsOf: render(forFunc: decl))
     }
 
-    for decl in nominal.variables {
+    for decl in nominal.variables where part.includes(decl) {
       decls.append(contentsOf: render(forFunc: decl))
     }
 
-    for decl in nominal.methods {
+    for decl in nominal.methods where part.includes(decl) {
       decls.append(contentsOf: render(forFunc: decl))
     }
 
     // Add special thunks for known types (e.g. Data)
-    decls.append(contentsOf: renderSpecificTypeThunks(nominal))
+    if part.isPrimaryOutput {
+      decls.append(contentsOf: renderSpecificTypeThunks(nominal))
+    }
 
     return decls
   }

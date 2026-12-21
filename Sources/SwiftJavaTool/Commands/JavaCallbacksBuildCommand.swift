@@ -148,7 +148,7 @@ extension SwiftJava {
       ]
       // Consider dependency modules generated java sources as well
       if !dependencySourcePaths.isEmpty {
-        javacArgs += ["-sourcepath", dependencySourcePaths.joined(separator: ":")]
+        javacArgs += ["-sourcepath", dependencySourcePaths.map(\.path).joined(separator: ":")]
       }
 
       try await runSubprocess(
@@ -176,9 +176,15 @@ extension SwiftJava {
         errorMessage: "swift-java configure",
       )
 
-      // 4. Generate Swift wrappers using wrap-java.
       let configPath = URL(fileURLWithPath: javaOutputDirectory)
         .appendingPathComponent("swift-java.config").path
+
+      // javac also compiled the dependency classes this module's sources use, so `configure`
+      // found them too. One can share its Swift name with a class of this module, when this
+      // module extends the dependency's type, so give those a module-qualified name.
+      try renameClashingDependencyClasses(configPath: configPath, dependencySourcePaths: dependencySourcePaths)
+
+      // 4. Generate Swift wrappers using wrap-java.
 
       var wrapJavaArgs = [
         "wrap-java",
@@ -196,7 +202,43 @@ extension SwiftJava {
         errorMessage: "swift-java wrap-java",
       )
     }
+
+    private func renameClashingDependencyClasses(
+      configPath: String,
+      dependencySourcePaths: [(moduleName: String, path: String)],
+    ) throws {
+      let dependencyClasses = dependencyJavaClasses(in: dependencySourcePaths)
+      guard !dependencyClasses.isEmpty,
+        var config = try readConfiguration(configPath: URL(fileURLWithPath: configPath))
+      else {
+        return
+      }
+      let renamed = config.renameClashingDependencyClasses(dependencyClasses, swiftTypePrefix: swiftTypePrefix ?? "")
+      guard !renamed.isEmpty else {
+        return
+      }
+      for rename in renamed {
+        print(
+          "[swift-java] Renamed dependency class '\(rename.javaName)' to '\(rename.newSwiftName)' (was '\(rename.oldSwiftName)', which a class of this module uses)"
+        )
+      }
+      try config.renderJSON().write(toFile: configPath, atomically: true, encoding: .utf8)
+    }
   }
+}
+
+/// The top-level Java classes in the dependency modules' generated Java directories, by fully
+/// qualified name, to the module declaring them.
+private func dependencyJavaClasses(in sourcePaths: [(moduleName: String, path: String)]) -> [String: String] {
+  var classes: [String: String] = [:]
+  for (moduleName, path) in sourcePaths {
+    guard let enumerator = FileManager.default.enumerator(atPath: path) else { continue }
+    for case let relativePath as String in enumerator where relativePath.hasSuffix(".java") {
+      let javaName = relativePath.dropLast(".java".count).split(separator: "/").joined(separator: ".")
+      classes[javaName] = moduleName
+    }
+  }
+  return classes
 }
 
 // MARK: - Helpers
@@ -232,11 +274,11 @@ private func pluginOutputsRoot(forJavaSourcesList javaSourcesList: String) -> UR
 private func dependencyJavaSourceDirs(
   javaSourcesList: String,
   dependsOn: [String]
-) -> [String] {
+) -> [(moduleName: String, path: String)] {
   let pluginRoot = pluginOutputsRoot(forJavaSourcesList: javaSourcesList)
   let fm = FileManager.default
   var seen: Set<String> = []
-  var paths: [String] = []
+  var paths: [(moduleName: String, path: String)] = []
   for arg in dependsOn {
     guard
       let parsed = try? parseDependsOnSyntax(arg),
@@ -254,7 +296,7 @@ private func dependencyJavaSourceDirs(
     guard fm.fileExists(atPath: path), seen.insert(path).inserted else {
       continue // already handled this module
     }
-    paths.append(path)
+    paths.append((moduleName, path))
   }
   return paths
 }
