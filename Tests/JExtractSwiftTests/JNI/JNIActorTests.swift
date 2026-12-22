@@ -73,9 +73,9 @@ struct JNIActor1MethodsTests {
         """
         @_cdecl("Java_com_example_swift_K__00024hello__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
         ...
-        task = Task.immediate {
+        let selfPointer$value = selfPointer$.pointee
         ...
-        await selfPointer$.pointee.hello()
+        await selfPointer$value.hello()
         """
       ]
     )
@@ -121,9 +121,9 @@ struct JNIActor1MethodsTests {
         """
         @_cdecl("Java_com_example_swift_K__00024hi__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
         ...
-        task = Task.immediate {
+        let selfPointer$value = selfPointer$.pointee
         ...
-        await selfPointer$.pointee.hi()
+        await selfPointer$value.hi()
         """
       ]
     )
@@ -176,8 +176,8 @@ struct JNIActor1MethodsTests {
         """
       ],
       notExpectedChunks: [
-        "await selfPointer$.pointee.sync()",
-        "await selfPointer$.pointee.syncInExtension()",
+        "await selfPointer$value.sync()",
+        "await selfPointer$value.syncInExtension()",
       ]
     )
   }
@@ -220,7 +220,7 @@ struct JNIActor1MethodsTests {
         """
       ],
       notExpectedChunks: [
-        "await selfPointer$.pointee.concurrently()"
+        "await selfPointer$value.concurrently()"
       ]
     )
   }
@@ -265,9 +265,9 @@ struct JNIActor1MethodsTests {
         """
         @_cdecl("Java_com_example_swift_K__00024concurrentlyAsync__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
         ...
-        task = Task.immediate {
+        let selfPointer$value = selfPointer$.pointee
         ...
-        await selfPointer$.pointee.concurrentlyAsync()
+        await selfPointer$value.concurrentlyAsync()
         """
       ]
     )
@@ -315,12 +315,12 @@ struct JNIActorPropertyIsolationTests {
         "return selfPointer$.pointee.identifier.getJNILocalRefValue(in: environment)",
         "return selfPointer$.pointee.label.getJNILocalRefValue(in: environment)",
         "selfPointer$.pointee.unsafeValue = Int64(fromJNI: newValue, in: environment)",
-        "let swiftResult$ = await selfPointer$.pointee.isolatedValue",
+        "let swiftResult$ = await selfPointer$value.isolatedValue",
       ],
       notExpectedChunks: [
-        "await selfPointer$.pointee.identifier",
-        "await selfPointer$.pointee.label",
-        "await selfPointer$.pointee.unsafeValue",
+        "await selfPointer$value.identifier",
+        "await selfPointer$value.label",
+        "await selfPointer$value.unsafeValue",
         "selfPointer$.pointee.isolatedValue =",
         "setIsolatedValue",
       ]
@@ -346,7 +346,7 @@ struct JNIActorIsolatedSubscriptTests {
       .jni,
       .swift,
       expectedChunks: [
-        "let swiftResult$ = await selfPointer$.pointee[Int64(fromJNI: index, in: environment)]"
+        "let swiftResult$ = await selfPointer$value[index$value]"
       ],
       notExpectedChunks: [
         "selfPointer$.pointee[Int64(fromJNI: index, in: environment)] ="

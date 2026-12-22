@@ -30,6 +30,7 @@ import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -65,6 +66,21 @@ public class AsyncTest {
             assertEquals(5, result.getY());
         }
         // snippet.end
+    }
+
+    @Test
+    void asyncArgumentsOutliveTheirArena() throws Exception {
+        try (var arena = SwiftArena.ofConfined()) {
+            var probe = AsyncArgumentProbe.init(arena);
+            Future<Long> result;
+            try (var inputs = SwiftArena.ofConfined()) {
+                var value = MySwiftClass.init(10, 5, inputs);
+                var other = ConcreteProtocolAB.init(32, 1, inputs);
+                result = probe.sum(value, other);
+            }
+            probe.allowRead();
+            assertEquals(42L, result.get(5, TimeUnit.SECONDS));
+        }
     }
 
     @Test

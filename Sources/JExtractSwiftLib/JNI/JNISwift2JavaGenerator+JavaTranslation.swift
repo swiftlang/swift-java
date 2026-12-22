@@ -53,6 +53,12 @@ extension JNISwift2JavaGenerator {
     var translated: TranslatedFunctionDecl?
     do {
       translated = try self.javaTranslator.translate(decl)
+    } catch JavaTranslationError.unsupportedAsyncMutation {
+      self.logger.warning("Skipping '\(decl.swiftDecl.qualifiedNameForDebug)': an async task cannot write back to a closed Swift arena.")
+      return nil
+    } catch JavaTranslationError.unsupportedAsyncBuffer {
+      self.logger.warning("Skipping '\(decl.swiftDecl.qualifiedNameForDebug)': a borrowed JNI buffer cannot outlive the call.")
+      return nil
     } catch {
       self.logger.debug("Failed to translate: '\(decl.swiftDecl.qualifiedNameForDebug)'; \(error)")
       translated = nil
@@ -291,6 +297,16 @@ extension JNISwift2JavaGenerator {
 
       // Handle async methods and isolated methods
       if isAsync {
+        // The Java arena may be gone by the time the task finishes. There is nowhere to write back a mutation.
+        if case .instance(.inout, _) = decl.functionSignature.selfParameter {
+          throw JavaTranslationError.unsupportedAsyncMutation
+        }
+        if decl.functionSignature.parameters.contains(where: { $0.convention == .inout }) {
+          throw JavaTranslationError.unsupportedAsyncMutation
+        }
+        if nativeFunctionSignature.parameters.contains(where: { $0.conversion.borrowsBuffer }) {
+          throw JavaTranslationError.unsupportedAsyncBuffer
+        }
         self.convertToAsync(
           translatedFunctionSignature: &translatedFunctionSignature,
           nativeFunctionSignature: &nativeFunctionSignature,
@@ -2351,6 +2367,9 @@ extension JNISwift2JavaGenerator {
   }
 
   enum JavaTranslationError: Error {
+    case unsupportedAsyncMutation
+    case unsupportedAsyncBuffer
+
     case unsupportedSwiftType(SwiftType, fileID: String, line: Int)
 
     static func unsupportedSwiftType(

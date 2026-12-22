@@ -56,16 +56,16 @@ struct JNIIsolatedParameterTests {
       detectChunkByInitialLines: 1,
       expectedChunks: [
         """
-        task = Task.immediate {
+        let selfPointer$value = selfPointer$.pointee
         ...
         do {
-          let swiftResult$ = try await selfPointer$.pointee.run(on: actor$.pointee)
+          let swiftResult$ = try await selfPointer$value.run(on: actor$value)
         """
       ],
       notExpectedChunks: [
         """
         do {
-          let swiftResult$ = try selfPointer$.pointee.run(on: actor$.pointee)
+          let swiftResult$ = try selfPointer$value.run(on: actor$value)
         """
       ]
     )

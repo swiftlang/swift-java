@@ -30,6 +30,23 @@ public func asyncCopy(myClass: MySwiftClass) async throws -> MySwiftClass {
   return new
 }
 
+/// Issue #968. Java closes the arguments' arena before allowing Swift to read them.
+public final class AsyncArgumentProbe: Sendable {
+  private let gate = AsyncStream<Void>.makeStream()
+
+  public init() {}
+
+  public func allowRead() {
+    gate.continuation.finish()
+  }
+
+  public func sum(_ value: MySwiftClass, _ other: some ProtocolA) async -> Int64 {
+    var iterator = gate.stream.makeAsyncIterator()
+    _ = await iterator.next()
+    return value.x + other.constantA
+  }
+}
+
 public func asyncOptional(i: Int64) async throws -> Int64? {
   try await Task.sleep(for: .milliseconds(100))
   return i

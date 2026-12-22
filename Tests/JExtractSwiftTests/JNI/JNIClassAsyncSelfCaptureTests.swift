@@ -19,12 +19,12 @@ import Testing
 @Suite
 struct JNIAsyncSelfCaptureTests {
 
-  @Test("Import: class async method captures converted self pointer (Swift)")
+  @Test("Async methods load the receiver and wrapped arguments before starting the task")
   func classAsyncMethod_swift() throws {
     try assertOutput(
       input: """
         public class MyClass {
-          public func compute() async -> Int64 { 42 }
+          public func compute(_ item: MyClass, _ other: MyClass?) async -> Int64 { 42 }
         }
         """,
       .jni,
@@ -32,17 +32,99 @@ struct JNIAsyncSelfCaptureTests {
       detectChunkByInitialLines: 1,
       expectedChunks: [
         """
-        @_cdecl("Java_com_example_swift_MyClass__00024compute__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
+        @_cdecl("Java_com_example_swift_MyClass__00024compute__JJJLorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
         ...
-        nonisolated(unsafe) let selfPointerUnsafeSendable$ = selfPointer$
+        let item$value = item$.pointee
+        let other$value = other$?.pointee
         ...
-        task = Task.immediate {
+        let selfPointer$value = selfPointer$.pointee
         ...
-        let selfPointer$ = selfPointerUnsafeSendable$
+        nonisolated(unsafe) let task$body: () async -> Void = {
         ...
-        let swiftResult$ = await selfPointer$.pointee.compute()
+        let swiftResult$ = await selfPointer$value.compute(item$value, other$value)
         """
       ]
+    )
+  }
+
+  @Test("Tuple elements, arrays and protocol arguments are loaded before the async call")
+  func asyncCompositeArguments() throws {
+    try assertOutput(
+      input: """
+        public class Item {}
+        public protocol Named { func name() -> String }
+        public func read(_ pair: (Item, Item), _ items: [Item], _ named: some Named) async -> String
+        """,
+      .jni,
+      .swift,
+      detectChunkByInitialLines: 1,
+      expectedChunks: [
+        """
+        let pair$value = (pair_0$.pointee, pair_1$.pointee)
+        let items$value = [Int64](fromJNI: items, in: environment).map( { (pointer$) in
+        ...
+          return pointer$$.pointee
+        ...
+        let named$value = namedswiftObject$
+        ...
+        nonisolated(unsafe) let task$body: () async -> Void = {
+        ...
+          let swiftResult$ = await SwiftModule.read(pair$value, items$value, named$value)
+        """
+      ]
+    )
+  }
+
+  @Test("An async tuple can mix a Swift value and a Java callback")
+  func asyncTupleWithCallback() throws {
+    try assertOutput(
+      input: """
+        public class Item {}
+        public func run(_ pair: (() -> Void, Item, String)) async -> Int64
+        """,
+      .jni,
+      .swift,
+      detectChunkByInitialLines: 1,
+      expectedChunks: [
+        """
+        let pair_1$value = pair_1$.pointee
+        let pair_2$value = String(fromJNI: pair_2, in: environment)
+        let pair_0 = environment.swiftInterface.NewGlobalRef(environment, pair_0)
+        ...
+        nonisolated(unsafe) let task$body: () async -> Void = {
+        ...
+          deferEnvironment.swiftInterface.DeleteGlobalRef(deferEnvironment, pair_0)
+        ...
+          let swiftResult$ = await SwiftModule.run(({
+            let environment = try! JavaVirtualMachine.shared().environment()
+            let class$ = environment.swiftInterface.GetObjectClass(environment, pair_0)
+        ...
+          , pair_1$value, pair_2$value))
+        """
+      ],
+      notExpectedChunks: [
+        "NewGlobalRef(environment, pair_2)"
+      ]
+    )
+  }
+
+  @Test("Async calls cannot write back to a closed arena or borrow a released JNI buffer")
+  func skipsBorrowedAsyncStorage() throws {
+    try assertOutput(
+      input: """
+        public struct Counter {
+          public func read() async -> Int64 { 42 }
+          public mutating func increment() async {}
+          public func update(_ value: inout Int64) async {}
+          public func consume(_ bytes: UnsafeRawBufferPointer) async {}
+        }
+        """,
+      .jni,
+      .java,
+      expectedChunks: [
+        "public java.util.concurrent.CompletableFuture<java.lang.Long> read() {"
+      ],
+      notExpectedChunks: ["$increment(", "$update(", "$consume("]
     )
   }
 
@@ -61,23 +143,19 @@ struct JNIAsyncSelfCaptureTests {
         """
         @_cdecl("Java_com_example_swift_WorkerBox__00024work__JJLorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
         ...
-        nonisolated(unsafe) let selfPointerExistentialUnsafeSendable$ = selfPointerExistential$
+        let selfPointer$value = selfPointerExistential$
         ...
-        task = Task.immediate {
-        ...
-        let selfPointerExistential$ = selfPointerExistentialUnsafeSendable$
-        ...
-        let swiftResult$ = await selfPointerExistential$.work()
+        let swiftResult$ = await selfPointer$value.work()
         """
       ],
       notExpectedChunks: [
-        "nonisolated(unsafe) let selfPointerUnsafeSendable$",
+        "selfPointerExistentialUnsafeSendable$",
         "nonisolated(unsafe) let selfTypePointerUnsafeSendable$",
       ]
     )
   }
 
-  @Test("Import: generic class async method captures only self pointer (Swift)")
+  @Test("Import: generic class async method captures the receiver (Swift)")
   func genericClassAsyncMethod_swift() throws {
     try assertOutput(
       input: """
@@ -92,13 +170,9 @@ struct JNIAsyncSelfCaptureTests {
         """
         extension Box: _SwiftModule_Box_opener {
         ...
-        nonisolated(unsafe) let selfPointerUnsafeSendable$ = selfPointer$
+        let selfPointer$value = selfPointer$.pointee
         ...
-        task = Task.immediate {
-        ...
-        let selfPointer$ = selfPointerUnsafeSendable$
-        ...
-        let swiftResult$ = await selfPointer$.pointee.compute()
+        let swiftResult$ = await selfPointer$value.compute()
         """
       ],
       notExpectedChunks: [

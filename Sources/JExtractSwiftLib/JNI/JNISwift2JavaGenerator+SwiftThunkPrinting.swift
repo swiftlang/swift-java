@@ -614,6 +614,7 @@ extension JNISwift2JavaGenerator {
     let nativeSignature = translatedDecl.nativeFunctionSignature
 
     let tryClause: String = decl.isThrowing ? "try " : ""
+    let isAsync = decl.isAsync || decl.isIsolated || decl.isImplicitlyAsync
 
     // Regular parameters.
     var arguments: [String] = [String]()
@@ -622,7 +623,11 @@ extension JNISwift2JavaGenerator {
 
     for (idx, parameter) in nativeSignature.parameters.enumerated() {
       let javaParameterName = translatedDecl.translatedFunctionSignature.parameters[idx].parameter.name
-      let lowered = parameter.conversion.render(&printer, javaParameterName)
+      let lowered = parameter.conversion.render(
+        &printer,
+        javaParameterName,
+        asyncCallback: isAsync && !parameter.callbackParameters.isEmpty
+      )
       arguments.append(lowered)
 
       parameter.indirectConversion.flatMap {
@@ -659,6 +664,15 @@ extension JNISwift2JavaGenerator {
       printer.print("#endif")
     }
 
+    // The Java arena can close as soon as the JNI call returns. Load Swift values before scheduling work.
+    if isAsync {
+      for (index, parameter) in nativeSignature.parameters.enumerated() where parameter.callbackParameters.isEmpty {
+        let name = translatedDecl.translatedFunctionSignature.parameters[index].parameter.name
+        printer.print("let \(name)$value = \(arguments[index])")
+        arguments[index] = "\(name)$value"
+      }
+    }
+
     // A setter accessor dispatched on a protocol `self`
     // cannot reuse the generic callee/result machinery below:
     // nativeSignature.selfParameter's conversion
@@ -686,7 +700,7 @@ extension JNISwift2JavaGenerator {
     }
 
     // Callee
-    let callee: String =
+    var callee: String =
       switch decl.functionSignature.selfParameter {
       case .instance:
         nativeSignature.selfParameter!.conversion.render(
@@ -698,6 +712,11 @@ extension JNISwift2JavaGenerator {
       case .none:
         swiftModuleName
       }
+
+    if isAsync, case .instance = decl.functionSignature.selfParameter {
+      printer.print("let selfPointer$value = \(callee)")
+      callee = "selfPointer$value"
+    }
 
     // Build the result
     let result: String
@@ -783,7 +802,7 @@ extension JNISwift2JavaGenerator {
       }
     }
 
-    if decl.isThrowing, !(decl.isAsync || decl.isIsolated || decl.isImplicitlyAsync) {
+    if decl.isThrowing, !isAsync {
       printer.print("do {")
       printer.indent()
       printer.print(innerBody(in: &printer))
