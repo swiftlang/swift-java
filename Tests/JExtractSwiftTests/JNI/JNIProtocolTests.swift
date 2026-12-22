@@ -881,6 +881,8 @@ struct JNIProtocolTests {
       "mutating func reset() async",
       "func reset(_ value: inout Int64) async",
       "func reset(_ bytes: UnsafeRawBufferPointer) async",
+      "func reset(_: UnsafeRawBufferPointer) async",
+      "func reset(_: (Int64, (String, UnsafeMutableRawBufferPointer))) async",
     ]
   )
   func unsupportedAsyncRequirement(_ requirement: String) throws {

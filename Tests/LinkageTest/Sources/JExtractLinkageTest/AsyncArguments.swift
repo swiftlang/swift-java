@@ -23,6 +23,13 @@ public final class Item {
   }
 }
 
+// Neither the Java null check nor the Swift receiver may shadow a user declaration.
+public final class Objects {
+  public func enumerate(_ callback: () -> Void) async { callback() }
+  public func call(_ selfPointer: Int64?) async {}
+  public func accept(_ java: [Int64], _ java_: [Int64]) {}
+}
+
 public actor Store {
   public func add(_ items: [Item]) {}
   public func index(_ items: [String: Item]) {}
@@ -69,3 +76,8 @@ public protocol Worker {
 }
 
 public protocol ChildWorker: Worker {}
+
+public protocol BufferConsumer {
+  func consume(_: UnsafeRawBufferPointer) async
+  func read() -> Int64
+}

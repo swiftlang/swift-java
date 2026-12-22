@@ -66,7 +66,7 @@ struct JNISetTest {
       expectedChunks: [
         """
         public static void f(org.swift.swiftkit.core.collections.SwiftSet<java.lang.String> set) {
-          SwiftModule.$f(Objects.requireNonNull(set, "set must not be null").$memoryAddress());
+          SwiftModule.$f(java.util.Objects.requireNonNull(set, "set must not be null").$memoryAddress());
         }
         """,
         """
@@ -104,7 +104,7 @@ struct JNISetTest {
       expectedChunks: [
         """
         public static org.swift.swiftkit.core.collections.SwiftSet<java.lang.String> f(org.swift.swiftkit.core.collections.SwiftSet<java.lang.String> set, SwiftArena swiftArena) {
-          return org.swift.swiftkit.core.collections.SwiftSet.<java.lang.String>wrapMemoryAddressUnsafe(SwiftModule.$f(Objects.requireNonNull(set, "set must not be null").$memoryAddress()), swiftArena);
+          return org.swift.swiftkit.core.collections.SwiftSet.<java.lang.String>wrapMemoryAddressUnsafe(SwiftModule.$f(java.util.Objects.requireNonNull(set, "set must not be null").$memoryAddress()), swiftArena);
         }
         """,
         """
@@ -199,7 +199,7 @@ struct JNISetTest {
       expectedChunks: [
         """
         public static void f(org.swift.swiftkit.core.collections.SwiftSet<java.lang.String> a, org.swift.swiftkit.core.collections.SwiftSet<java.lang.Long> b) {
-          SwiftModule.$f(Objects.requireNonNull(a, "a must not be null").$memoryAddress(), Objects.requireNonNull(b, "b must not be null").$memoryAddress());
+          SwiftModule.$f(java.util.Objects.requireNonNull(a, "a must not be null").$memoryAddress(), java.util.Objects.requireNonNull(b, "b must not be null").$memoryAddress());
         }
         """,
         """
@@ -240,7 +240,7 @@ struct JNISetTest {
       expectedChunks: [
         """
         public static org.swift.swiftkit.core.collections.SwiftSet<java.lang.String> f(org.swift.swiftkit.core.collections.SwiftSet<java.lang.String> set, java.lang.String element, SwiftArena swiftArena) {
-          return org.swift.swiftkit.core.collections.SwiftSet.<java.lang.String>wrapMemoryAddressUnsafe(SwiftModule.$f(Objects.requireNonNull(set, "set must not be null").$memoryAddress(), element), swiftArena);
+          return org.swift.swiftkit.core.collections.SwiftSet.<java.lang.String>wrapMemoryAddressUnsafe(SwiftModule.$f(java.util.Objects.requireNonNull(set, "set must not be null").$memoryAddress(), element), swiftArena);
         }
         """,
         """

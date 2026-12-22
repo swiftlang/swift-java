@@ -1411,6 +1411,9 @@ extension JNISwift2JavaGenerator {
   }
 
   struct NativeFunctionSignature {
+    // Keep the receiver distinct from a Swift parameter named selfPointer.
+    var asyncReceiverName: String? { selfParameter == nil ? nil : "selfPointer$receiver" }
+
     var asyncArguments: [AsyncArgument] = []
     let selfParameter: NativeParameter?
     var selfTypeParameter: NativeParameter?
@@ -1457,15 +1460,6 @@ extension JNISwift2JavaGenerator {
 
   /// Describes how to convert values between Java types and Swift through JNI
   enum NativeSwiftConversionStep {
-    /// JNI byte array elements are released when the downcall returns.
-    var borrowsBuffer: Bool {
-      switch self {
-      case .jniByteArrayToUnsafeRawBufferPointer: true
-      case .tupleConstruct(let elements): elements.contains { $0.conversion.borrowsBuffer }
-      default: false
-      }
-    }
-
     /// The value being converted
     case placeholder
 
@@ -2214,7 +2208,7 @@ extension JNISwift2JavaGenerator {
 
         // Only transfer the owned inputs. Keep the task Sendable so it cannot capture arena pointers or JNIEnv.
         var inputs = [receiver] + nativeFunctionSignature.result.outParameters.map(\.name)
-        if nativeFunctionSignature.selfParameter != nil { inputs.append("selfPointer$value") }
+        if let name = nativeFunctionSignature.asyncReceiverName { inputs.append(name) }
         func bindings(_ names: [String]) -> String {
           let all = inputs + names
           return all.count == 1 ? receiver : "(\(all.joined(separator: .comma)))"

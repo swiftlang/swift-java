@@ -23,9 +23,7 @@ extension ExtractedFunc {
     isAsync || isIsolated || isImplicitlyAsync
   }
 
-  /// An async task may outlive the Java arena where it would have to write back a mutation.
-  var hasUnsupportedAsyncMutation: Bool {
-    guard isAsyncDowncall else { return false }
+  fileprivate var requiresWriteback: Bool {
     if case .instance(.inout, _) = functionSignature.selfParameter { return true }
     if functionSignature.parameters.contains(where: \.isInout) { return true }
 
@@ -42,6 +40,19 @@ extension ExtractedFunc {
     guard case .accessors(let accessors) = block?.accessors else { return false }
     return accessors.contains {
       $0.accessorSpecifier.tokenKind == .keyword(.get) && $0.modifier?.name.tokenKind == .keyword(.mutating)
+    }
+  }
+}
+
+extension SwiftType {
+  /// JNI releases borrowed byte array elements when the downcall returns.
+  fileprivate var borrowsBuffer: Bool {
+    if case .tuple(let elements) = self {
+      return elements.contains { $0.type.borrowsBuffer }
+    }
+    switch asNominalType?.asKnownType {
+    case .unsafeRawBufferPointer, .unsafeMutableRawBufferPointer: return true
+    default: return false
     }
   }
 }
@@ -74,23 +85,13 @@ extension JNISwift2JavaGenerator {
       return cached
     }
 
-    if isActorIsolatedSetter(decl) {
+    if shouldSkipAsyncDecl(decl) {
       return nil
     }
 
     var translated: TranslatedFunctionDecl?
     do {
       translated = try self.javaTranslator.translate(decl)
-    } catch JavaTranslationError.unsupportedAsyncMutation {
-      if skippedAsyncDecls.insert(decl).inserted {
-        self.logger.warning("Skipping '\(decl.swiftDecl.qualifiedNameForDebug)': an async task cannot write back to a closed Swift arena.")
-      }
-      return nil
-    } catch JavaTranslationError.unsupportedAsyncBuffer {
-      if skippedAsyncDecls.insert(decl).inserted {
-        self.logger.warning("Skipping '\(decl.swiftDecl.qualifiedNameForDebug)': a borrowed JNI buffer cannot outlive the call.")
-      }
-      return nil
     } catch {
       self.logger.debug("Failed to translate: '\(decl.swiftDecl.qualifiedNameForDebug)'; \(error)")
       translated = nil
@@ -104,20 +105,24 @@ extension JNISwift2JavaGenerator {
     return translated
   }
 
-  /// Whether `decl` is a setter that can only run on an actor's executor, in which case it is skipped with a warning.
-  ///
-  /// Swift does not allow mutating actor-isolated state from outside the actor, not even with `await`,
-  /// and there are no async setters, so no thunk can be generated for it. The getter is still exported (as an async accessor).
-  private func isActorIsolatedSetter(_ decl: ExtractedFunc) -> Bool {
-    guard decl.apiKind == .setter || decl.apiKind == .subscriptSetter, decl.isAsyncDowncall else {
+  /// Check both downcalls and protocol requirements before lowering any arguments.
+  func shouldSkipAsyncDecl(_ decl: ExtractedFunc) -> Bool {
+    guard decl.isAsyncDowncall else { return false }
+    if skippedAsyncDecls.contains(decl) { return true }
+
+    let reason: String
+    if decl.apiKind == .setter || decl.apiKind == .subscriptSetter {
+      reason = "actor-isolated state cannot be mutated from outside the actor. Expose an isolated method that performs the mutation instead."
+    } else if decl.requiresWriteback {
+      reason = "an async task cannot write back to a closed Swift arena."
+    } else if decl.functionSignature.parameters.contains(where: { $0.type.borrowsBuffer }) {
+      reason = "a borrowed JNI buffer cannot outlive the call."
+    } else {
       return false
     }
 
-    if skippedAsyncDecls.insert(decl).inserted {
-      self.logger.warning(
-        "Skipping setter for '\(decl.swiftDecl.qualifiedNameForDebug)': actor-isolated state cannot be mutated from outside the actor. Expose an isolated method that performs the mutation instead."
-      )
-    }
+    skippedAsyncDecls.insert(decl)
+    logger.warning("Skipping '\(decl.swiftDecl.qualifiedNameForDebug)': \(reason)")
     return true
   }
 
@@ -257,10 +262,6 @@ extension JNISwift2JavaGenerator {
     }
 
     func translate(_ decl: ExtractedFunc) throws -> TranslatedFunctionDecl {
-      if decl.hasUnsupportedAsyncMutation {
-        throw JavaTranslationError.unsupportedAsyncMutation
-      }
-
       let nativeTranslation = NativeJavaTranslation(
         config: self.config,
         javaPackage: self.javaPackage,
@@ -301,12 +302,10 @@ extension JNISwift2JavaGenerator {
       // Closures.
       var funcTypes: [TranslatedFunctionType] = []
       for (idx, param) in decl.functionSignature.parameters.enumerated() {
-        let parameterName = (param.parameterName ?? "_\(idx)").javaSafeIdentifier
-
         switch param.type {
         case .function(let funcTy):
           var translatedClosure = try translateFunctionType(
-            name: parameterName,
+            name: translatedFunctionSignature.parameters[idx].parameter.name,
             swiftType: funcTy,
             parentName: parentName,
           )
@@ -331,9 +330,6 @@ extension JNISwift2JavaGenerator {
 
       // Handle async methods and isolated methods
       if isAsync {
-        if nativeFunctionSignature.parameters.contains(where: { $0.conversion.borrowsBuffer }) {
-          throw JavaTranslationError.unsupportedAsyncBuffer
-        }
         self.convertToAsync(
           translatedFunctionSignature: &translatedFunctionSignature,
           nativeFunctionSignature: &nativeFunctionSignature,
@@ -462,7 +458,11 @@ extension JNISwift2JavaGenerator {
       genericRequirements: [SwiftGenericRequirement],
     ) throws -> [TranslatedParameter] {
       try parameters.enumerated().map { idx, param in
-        let parameterName = (param.name ?? "arg\(idx)").javaSafeIdentifier
+        var parameterName = (param.name ?? "arg\(idx)").javaSafeIdentifier
+        // Keep qualified references to java.util.Objects accessible, even if java_ is taken.
+        if parameterName == "java" {
+          repeat { parameterName.append("_") } while parameters.contains { $0.name == parameterName }
+        }
         return try translateParameter(
           swiftType: param.type,
           parameterName: parameterName,
@@ -2304,7 +2304,7 @@ extension JNISwift2JavaGenerator {
 
       case .requireNonNull(let inner, let message):
         let inner = inner.render(&printer, placeholder)
-        return #"Objects.requireNonNull(\#(inner), "\#(message)")"#
+        return #"java.util.Objects.requireNonNull(\#(inner), "\#(message)")"#
 
       case .tupleFromOutParams(let tupleClassName, let elements):
         var args: [String] = []
@@ -2392,9 +2392,6 @@ extension JNISwift2JavaGenerator {
   }
 
   enum JavaTranslationError: Error {
-    case unsupportedAsyncMutation
-    case unsupportedAsyncBuffer
-
     case unsupportedSwiftType(SwiftType, fileID: String, line: Int)
 
     static func unsupportedSwiftType(

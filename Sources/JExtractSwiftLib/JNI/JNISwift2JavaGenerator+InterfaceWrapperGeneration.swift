@@ -34,7 +34,7 @@ extension JNISwift2JavaGenerator {
       }
 
       // A Java implementation must satisfy every requirement, including ones omitted from downcalls.
-      if type.methods.contains(where: \.hasUnsupportedAsyncMutation) {
+      if type.methods.contains(where: shouldSkipAsyncDecl) {
         continue
       }
 

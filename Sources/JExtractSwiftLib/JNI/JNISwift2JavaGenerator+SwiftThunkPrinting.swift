@@ -708,9 +708,9 @@ extension JNISwift2JavaGenerator {
         swiftModuleName
       }
 
-    if isAsync, case .instance = decl.functionSignature.selfParameter {
-      printer.print("let selfPointer$value = \(callee)")
-      callee = "selfPointer$value"
+    if isAsync, let name = nativeSignature.asyncReceiverName {
+      printer.print("let \(name) = \(callee)")
+      callee = name
     }
 
     // Build the result

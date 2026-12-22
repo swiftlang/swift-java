@@ -37,12 +37,12 @@ struct JNIAsyncSelfCaptureTests {
         let item$value = item$.pointee
         let other$value = other$?.pointee
         ...
-        let selfPointer$value = selfPointer$.pointee
+        let selfPointer$receiver = selfPointer$.pointee
         ...
-        nonisolated(unsafe) let task$inputs = (globalResultSink, selfPointer$value, item$value, other$value)
+        nonisolated(unsafe) let task$inputs = (globalResultSink, selfPointer$receiver, item$value, other$value)
         let task$body: @Sendable () async -> Void = {
-          let (globalResultSink, selfPointer$value, item$value, other$value) = task$inputs
-          let swiftResult$ = await selfPointer$value.compute(item$value, other$value)
+          let (globalResultSink, selfPointer$receiver, item$value, other$value) = task$inputs
+          let swiftResult$ = await selfPointer$receiver.compute(item$value, other$value)
         """
       ]
     )
@@ -176,7 +176,7 @@ struct JNIAsyncSelfCaptureTests {
       .jni,
       .swift,
       expectedChunks: [
-        "let swiftResult$ = await selfPointer$value.current",
+        "let swiftResult$ = await selfPointer$receiver.current",
         "return selfPointer$.pointee.immediate.getJNILocalRefValue(in: environment)",
       ],
       notExpectedChunks: ["__00024getNext__", "__00024getSubscript__", "__00024reset__"]
@@ -198,9 +198,9 @@ struct JNIAsyncSelfCaptureTests {
         """
         @_cdecl("Java_com_example_swift_WorkerBox__00024work__JJLorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
         ...
-        let selfPointer$value = selfPointerExistential$
+        let selfPointer$receiver = selfPointerExistential$
         ...
-        let swiftResult$ = await selfPointer$value.work()
+        let swiftResult$ = await selfPointer$receiver.work()
         """
       ],
       notExpectedChunks: [
@@ -225,9 +225,9 @@ struct JNIAsyncSelfCaptureTests {
         """
         extension Box: _SwiftModule_Box_opener {
         ...
-        let selfPointer$value = selfPointer$.pointee
+        let selfPointer$receiver = selfPointer$.pointee
         ...
-        let swiftResult$ = await selfPointer$value.compute()
+        let swiftResult$ = await selfPointer$receiver.compute()
         """
       ],
       notExpectedChunks: [
