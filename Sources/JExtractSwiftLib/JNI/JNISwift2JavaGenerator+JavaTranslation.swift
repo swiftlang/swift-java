@@ -18,6 +18,30 @@ import SwiftJavaConfigurationShared
 import SwiftJavaJNICore
 import SwiftSyntax
 
+extension ExtractedFunc {
+  /// An async task may outlive the Java arena where it would have to write back a mutation.
+  var hasUnsupportedAsyncMutation: Bool {
+    guard isAsync || isIsolated || isImplicitlyAsync else { return false }
+    if case .instance(.inout, _) = functionSignature.selfParameter { return true }
+    if functionSignature.parameters.contains(where: \.isInout) { return true }
+
+    // SwiftExtract currently describes even a mutating getter's self as by-value.
+    let block: AccessorBlockSyntax?
+    switch apiKind {
+    case .getter:
+      block = swiftDecl.as(VariableDeclSyntax.self)?.bindings.first { $0.pattern.trimmedDescription == name }?.accessorBlock
+    case .subscriptGetter:
+      block = swiftDecl.as(SubscriptDeclSyntax.self)?.accessorBlock
+    default:
+      return false
+    }
+    guard case .accessors(let accessors) = block?.accessors else { return false }
+    return accessors.contains {
+      $0.accessorSpecifier.tokenKind == .keyword(.get) && $0.modifier?.name.tokenKind == .keyword(.mutating)
+    }
+  }
+}
+
 extension JNISwift2JavaGenerator {
   enum ArenaParameterName {
     static let caller = "swiftArena"
@@ -232,6 +256,10 @@ extension JNISwift2JavaGenerator {
     }
 
     func translate(_ decl: ExtractedFunc) throws -> TranslatedFunctionDecl {
+      if decl.hasUnsupportedAsyncMutation {
+        throw JavaTranslationError.unsupportedAsyncMutation
+      }
+
       let nativeTranslation = NativeJavaTranslation(
         config: self.config,
         javaPackage: self.javaPackage,
@@ -302,13 +330,6 @@ extension JNISwift2JavaGenerator {
 
       // Handle async methods and isolated methods
       if isAsync {
-        // The Java arena may be gone by the time the task finishes. There is nowhere to write back a mutation.
-        if case .instance(.inout, _) = decl.functionSignature.selfParameter {
-          throw JavaTranslationError.unsupportedAsyncMutation
-        }
-        if decl.functionSignature.parameters.contains(where: { $0.convention == .inout }) {
-          throw JavaTranslationError.unsupportedAsyncMutation
-        }
         if nativeFunctionSignature.parameters.contains(where: { $0.conversion.borrowsBuffer }) {
           throw JavaTranslationError.unsupportedAsyncBuffer
         }
@@ -790,10 +811,12 @@ extension JNISwift2JavaGenerator {
         conversion: conversion
       )
 
+      nativeFunctionSignature.asyncArguments = zip(translatedFunctionSignature.parameters, originalFunctionSignature.parameters).map {
+        AsyncArgument(name: $0.asyncValueName, type: $1.type)
+      }
       nativeFunctionSignature.result.conversion = .asyncCompleteFuture(
         swiftFunctionResultType: originalFunctionSignature.result.type,
         nativeFunctionSignature: nativeFunctionSignature,
-        argumentNames: translatedFunctionSignature.parameters.map(\.asyncValueName),
         isThrowing: originalFunctionSignature.isThrowing || originalFunctionSignature.isImplicitlyThrowing,
         mode: mode
       )

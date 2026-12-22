@@ -18,6 +18,38 @@ import Testing
 @Suite
 struct JNIActor1MethodsTests {
 
+  @Test("Actor calls use owned collection snapshots and preserve await dispatch")
+  func actorCollectionArguments() throws {
+    try assertOutput(
+      input: """
+        public final class Item {}
+        public actor Store {
+          public func count(_ items: [Item], offset: Int64) async throws -> Int64
+          public func index(_ items: [String: Item])
+          public func consume(_ pair: ([Item], Int64))
+        }
+        """,
+      .jni,
+      .swift,
+      detectChunkByInitialLines: 1,
+      expectedChunks: [
+        """
+        let (globalResultSink, selfPointer$value, _, offset$value) = task$inputs
+        do {
+          let swiftResult$ = try await selfPointer$value.count(task$inputs.items$value, offset: offset$value)
+        """,
+        """
+        let (globalResultSink, selfPointer$value, _) = task$inputs
+        await selfPointer$value.index(task$inputs.items$value)
+        """,
+        """
+        let (globalResultSink, selfPointer$value, pair$value) = task$inputs
+        await selfPointer$value.consume((task$inputs.pair$value.0, pair$value.1))
+        """,
+      ]
+    )
+  }
+
   static let source = """
     public actor K {
       public init() {}

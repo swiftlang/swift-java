@@ -1365,7 +1365,53 @@ extension JNISwift2JavaGenerator {
     }
   }
 
+  /// Swift 6 treats a collection unpacked into a task-local binding as task-isolated.
+  /// Project the owned snapshot at the call site so Swift can select the isolation domain.
+  /// Other values, including siblings in a tuple, still undergo the usual isolation checks.
+  struct AsyncArgument {
+    let name: String
+    let capture: String
+    let binding: String
+    let expression: String
+
+    init(name: String, type: SwiftType) {
+      self.name = name
+      var projectsCollection = false
+      var usesLocal = false
+
+      func argument(_ type: SwiftType, path: String) -> String {
+        if case .tuple(let elements) = type {
+          // A parenthesized type has no tuple element to project.
+          if elements.count == 1, let element = elements.first {
+            return argument(element.type, path: path)
+          }
+          let parts = elements.enumerated().map { index, element in
+            let label = element.label.map { "\($0): " } ?? ""
+            return label + argument(element.type, path: "\(path).\(index)")
+          }
+          return "(\(parts.joined(separator: .comma)))"
+        }
+        switch type.asNominalType?.asKnownType {
+        case .array, .dictionary, .set:
+          projectsCollection = true
+          return "task$inputs.\(path)"
+        case .optional(let wrapped):
+          return argument(wrapped, path: path)
+        default:
+          usesLocal = true
+          return path
+        }
+      }
+
+      let projected = argument(type, path: name)
+      capture = projectsCollection ? "\(name): \(name)" : name
+      binding = projectsCollection && !usesLocal ? "_" : name
+      expression = projectsCollection ? projected : name
+    }
+  }
+
   struct NativeFunctionSignature {
+    var asyncArguments: [AsyncArgument] = []
     let selfParameter: NativeParameter?
     var selfTypeParameter: NativeParameter?
     var parameters: [NativeParameter]
@@ -1540,7 +1586,6 @@ extension JNISwift2JavaGenerator {
     indirect case asyncCompleteFuture(
       swiftFunctionResultType: SwiftType,
       nativeFunctionSignature: NativeFunctionSignature,
-      argumentNames: [String],
       isThrowing: Bool,
       mode: JExtractAsyncFuncMode
     )
@@ -2084,7 +2129,6 @@ extension JNISwift2JavaGenerator {
       case .asyncCompleteFuture(
         let swiftFunctionResultType,
         let nativeFunctionSignature,
-        let argumentNames,
         let isThrowing,
         let mode
       ):
@@ -2171,11 +2215,14 @@ extension JNISwift2JavaGenerator {
         // Only transfer the owned inputs. Keep the task Sendable so it cannot capture arena pointers or JNIEnv.
         var inputs = [receiver] + nativeFunctionSignature.result.outParameters.map(\.name)
         if nativeFunctionSignature.selfParameter != nil { inputs.append("selfPointer$value") }
-        inputs += argumentNames
-        let bindings = inputs.count == 1 ? receiver : "(\(inputs.joined(separator: .comma)))"
-        printer.print("nonisolated(unsafe) let task$inputs = \(bindings)")
+        func bindings(_ names: [String]) -> String {
+          let all = inputs + names
+          return all.count == 1 ? receiver : "(\(all.joined(separator: .comma)))"
+        }
+        let arguments = nativeFunctionSignature.asyncArguments
+        printer.print("nonisolated(unsafe) let task$inputs = \(bindings(arguments.map(\.capture)))")
         printer.printBraceBlock("let task$body: @Sendable () async -> Void =") { printer in
-          printer.print("let \(bindings) = task$inputs")
+          printer.print("let \(bindings(arguments.map(\.binding))) = task$inputs")
           if !globalRefs.isEmpty {
             printer.printBraceBlock("defer") { printer in
               // Defer might run on any thread, so we need to reattach.

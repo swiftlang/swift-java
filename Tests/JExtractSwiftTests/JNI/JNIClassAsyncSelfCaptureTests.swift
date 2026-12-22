@@ -70,7 +70,7 @@ struct JNIAsyncSelfCaptureTests {
         ...
         let task$body: @Sendable () async -> Void = {
         ...
-          let swiftResult$ = await SwiftModule.read(pair$value, items$value, named$value)
+          let swiftResult$ = await SwiftModule.read(pair$value, task$inputs.items$value, named$value)
         """
       ]
     )
@@ -157,6 +157,29 @@ struct JNIAsyncSelfCaptureTests {
         "public java.util.concurrent.CompletableFuture<java.lang.Long> read() {"
       ],
       notExpectedChunks: ["$increment(", "$update(", "$consume("]
+    )
+  }
+
+  @Test("Only synchronous downcalls can invoke a mutating getter")
+  func mutatingAccessors() throws {
+    try assertOutput(
+      input: """
+        public actor Owner {}
+        public struct Counter {
+          public var current: Int64 { get async { 42 } }
+          public var next: Int64 { mutating get async { 42 } }
+          public var immediate: Int64 { mutating get { 42 } }
+          public subscript(_ index: Int64) -> Int64 { mutating get async { index } }
+          public mutating func reset(_ owner: isolated Owner) {}
+        }
+        """,
+      .jni,
+      .swift,
+      expectedChunks: [
+        "let swiftResult$ = await selfPointer$value.current",
+        "return selfPointer$.pointee.immediate.getJNILocalRefValue(in: environment)",
+      ],
+      notExpectedChunks: ["__00024getNext__", "__00024getSubscript__", "__00024reset__"]
     )
   }
 

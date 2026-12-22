@@ -662,9 +662,9 @@ extension JNISwift2JavaGenerator {
 
     // The Java arena can close as soon as the JNI call returns. Load Swift values before scheduling work.
     if isAsync {
-      for (index, parameter) in translatedDecl.translatedFunctionSignature.parameters.enumerated() {
-        printer.print("let \(parameter.asyncValueName) = \(arguments[index])")
-        arguments[index] = parameter.asyncValueName
+      for (index, input) in nativeSignature.asyncArguments.enumerated() {
+        printer.print("let \(input.name) = \(arguments[index])")
+        arguments[index] = input.expression
       }
     }
 

@@ -875,6 +875,55 @@ struct JNIProtocolTests {
     )
   }
 
+  @Test(
+    "An unsupported async requirement disables Java callbacks but preserves box downcalls",
+    arguments: [
+      "mutating func reset() async",
+      "func reset(_ value: inout Int64) async",
+      "func reset(_ bytes: UnsafeRawBufferPointer) async",
+    ]
+  )
+  func unsupportedAsyncRequirement(_ requirement: String) throws {
+    let input = """
+      public protocol Worker {
+        \(requirement)
+        func read() -> Int64
+      }
+      public protocol Child: Worker {}
+      public protocol Grandchild: Child {}
+      """
+    try assertOutput(
+      input: input,
+      config: config,
+      .jni,
+      .swift,
+      detectChunkByInitialLines: 1,
+      expectedChunks: ["Worker", "Grandchild"].map { name in
+        """
+        @_cdecl("Java_com_example_swift_\(name)Box__00024read__JJ")
+        ...
+          return selfPointerExistential$.read().getJNILocalRefValue(in: environment)
+        """
+      },
+      notExpectedChunks: ["SwiftJavaWorkerWrapper", "SwiftJavaChildWrapper", "SwiftJavaGrandchildWrapper", "__00024reset__"]
+    )
+    try assertOutput(
+      input: input,
+      config: config,
+      .jni,
+      .java,
+      detectChunkByInitialLines: 1,
+      expectedChunks: [
+        """
+        public interface Worker extends JNISwiftInstance, SwiftDowncastable {
+          ...
+          public long read();
+        """
+      ],
+      notExpectedChunks: ["reset("]
+    )
+  }
+
   // ==== -----------------------------------------------------------------------
   // MARK: Unextracted protocols must not reach the `implements` clause
 
