@@ -23,6 +23,15 @@ import FoundationEssentials
 import Foundation
 #endif
 
+extension JavaParameter {
+  // Only rename the local binding. The JNI name and the Swift argument label stay unchanged.
+  fileprivate var swiftThunkName: String { name == "withExtendedLifetime" ? "withExtendedLifetime$jni" : name }
+
+  fileprivate var swiftThunkParameter: String {
+    let label = swiftThunkName == name ? "" : "\(name) "
+    return "\(label)\(swiftThunkName): \(type.swiftJNITypeName)"
+  }
+}
 
 extension JNISwift2JavaGenerator {
   func writeSwiftThunkSources() throws {
@@ -622,7 +631,8 @@ extension JNISwift2JavaGenerator {
     var int32OverflowChecks: [String] = []
 
     for (idx, parameter) in nativeSignature.parameters.enumerated() {
-      let javaParameterName = translatedDecl.translatedFunctionSignature.parameters[idx].parameter.name
+      let originalName = translatedDecl.translatedFunctionSignature.parameters[idx].parameter.name
+      let javaParameterName = parameter.parameters.first { $0.name == originalName }?.swiftThunkName ?? originalName
       let lowered = parameter.conversion.render(&printer, javaParameterName, asyncArgument: isAsync)
       arguments.append(lowered)
 
@@ -911,9 +921,7 @@ extension JNISwift2JavaGenerator {
 
     self.generatedCDeclSymbolNames.append(cName)
 
-    let translatedParameters = parameters.map {
-      "\($0.name): \($0.type.swiftJNITypeName)"
-    }
+    let translatedParameters = parameters.map(\.swiftThunkParameter)
 
     // Use the Swift alias defined in the runtime's C import context. Importing
     // Android's JNIEnv directly in a C++-enabled client makes it a C++ struct.
@@ -1180,7 +1188,7 @@ extension JNISwift2JavaGenerator {
         "thisClass: thisClass",
       ]
       + parameters.map { javaParameter in
-        "\(javaParameter.name): \(javaParameter.name)"
+        "\(javaParameter.name): \(javaParameter.swiftThunkName)"
       }
     let call = "openerType.\(decl.openerMethodName)(\(openerArguments.joined(separator: .comma)))"
 
@@ -1210,9 +1218,7 @@ extension JNISwift2JavaGenerator {
 
       let resultType = nativeSignature.result.javaType
 
-      let translatedParameters = parameters.map {
-        "\($0.name): \($0.type.swiftJNITypeName)"
-      }
+      let translatedParameters = parameters.map(\.swiftThunkParameter)
 
       let thunkParameters =
         [

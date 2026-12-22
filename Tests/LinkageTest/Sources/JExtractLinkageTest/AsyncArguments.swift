@@ -23,11 +23,20 @@ public final class Item {
   }
 }
 
+// The module name can also be the name of a user type.
+enum Swift {}
+
 // Neither the Java null check nor the Swift receiver may shadow a user declaration.
 public final class Objects {
   public func enumerate(_ callback: () -> Void) async { callback() }
   public func call(_ selfPointer: Int64?) async {}
-  public func accept(_ java: [Int64], _ java_: [Int64]) {}
+  public func accept(_ java: [Int64], _ java_: [Int64], _ java$: [Int64]) {}
+  public func take(_ java: Int64?, _ java__value: Int64) {}
+  public func pair(_ java: (Int64, Int64), _ java__0: Int64) {}
+  public func visit(_ withExtendedLifetime: () -> Void, _ Swift: () -> Void) async {
+    withExtendedLifetime()
+    Swift()
+  }
 }
 
 public actor Store {

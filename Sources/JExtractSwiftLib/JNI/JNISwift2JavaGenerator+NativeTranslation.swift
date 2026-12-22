@@ -2215,7 +2215,8 @@ extension JNISwift2JavaGenerator {
         }
         let arguments = nativeFunctionSignature.asyncArguments
         printer.print("nonisolated(unsafe) let task$inputs = \(bindings(arguments.map(\.capture)))")
-        printer.printBraceBlock("let task$body: @Sendable () async -> Void =") { printer in
+        // A local function inherits the thunk's isolation, including a module's default MainActor.
+        printer.printBraceBlock("@Sendable func task$body() async") { printer in
           printer.print("let \(bindings(arguments.map(\.binding))) = task$inputs")
           if !globalRefs.isEmpty {
             printer.printBraceBlock("defer") { printer in

@@ -67,7 +67,7 @@ struct JNIAsyncTests {
         public func Java_com_example_swift_SwiftModule__00024asyncVoid__Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, result_sink: JNITypes.jobject?) {
           let globalResultSink = SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: result_sink!, environment: environment)
           nonisolated(unsafe) let task$inputs = globalResultSink
-          let task$body: @Sendable () async -> Void = {
+          @Sendable func task$body() async {
             let globalResultSink = task$inputs
             await SwiftModule.asyncVoid()
             let environment = try! JavaVirtualMachine.shared().environment()
@@ -131,7 +131,7 @@ struct JNIAsyncTests {
         public func Java_com_example_swift_SwiftModule__00024async__Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, result_sink: JNITypes.jobject?) {
           let globalResultSink = SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: result_sink!, environment: environment)
           nonisolated(unsafe) let task$inputs = globalResultSink
-          let task$body: @Sendable () async -> Void = {
+          @Sendable func task$body() async {
             let globalResultSink = task$inputs
             do {
               try await SwiftModule.async()
@@ -285,7 +285,7 @@ struct JNIAsyncTests {
           let c$value = c$.pointee
           ...
           nonisolated(unsafe) let task$inputs = (globalResultSink, c$value)
-          let task$body: @Sendable () async -> Void = {
+          @Sendable func task$body() async {
             let (globalResultSink, c$value) = task$inputs
             let swiftResult$ = await SwiftModule.async(c: c$value)
             ...
@@ -405,7 +405,7 @@ struct JNIAsyncTests {
           let c$value = c$.pointee
           let globalFuture = environment.swiftInterface.NewGlobalRef(environment, result_future)
           nonisolated(unsafe) let task$inputs = (globalFuture, c$value)
-          let task$body: @Sendable () async -> Void = {
+          @Sendable func task$body() async {
             let (globalFuture, c$value) = task$inputs
             ...
             let swiftResult$ = await SwiftModule.async(c: c$value)

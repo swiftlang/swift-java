@@ -48,3 +48,16 @@ let package = Package(
     ),
   ]
 )
+
+#if compiler(>=6.2)
+// Exercise the generated thunks under MainActor without changing the existing targets.
+package.targets.append(
+  .target(
+    name: "MainActorBindings",
+    dependencies: runtimeDependencies,
+    exclude: ["swift-java.config"],
+    swiftSettings: [.unsafeFlags(["-default-isolation", "MainActor"])],
+    plugins: [.plugin(name: "JExtractSwiftPlugin", package: "swift-java")]
+  )
+)
+#endif

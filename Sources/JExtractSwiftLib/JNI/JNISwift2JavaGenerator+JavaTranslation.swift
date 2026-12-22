@@ -458,11 +458,7 @@ extension JNISwift2JavaGenerator {
       genericRequirements: [SwiftGenericRequirement],
     ) throws -> [TranslatedParameter] {
       try parameters.enumerated().map { idx, param in
-        var parameterName = (param.name ?? "arg\(idx)").javaSafeIdentifier
-        // Keep qualified references to java.util.Objects accessible, even if java_ is taken.
-        if parameterName == "java" {
-          repeat { parameterName.append("_") } while parameters.contains { $0.name == parameterName }
-        }
+        let parameterName = (param.name ?? "arg\(idx)").javaSafeIdentifier
         return try translateParameter(
           swiftType: param.type,
           parameterName: parameterName,
@@ -748,7 +744,7 @@ extension JNISwift2JavaGenerator {
         // Extract the element from the tuple using .$N field access
         let extraction = JavaNativeConversionStep.replacingPlaceholder(
           elementTranslated.conversion,
-          placeholder: "\(parameterName).$\(idx)",
+          placeholder: "\(TranslatedParameter.wrapperName(parameterName)).$\(idx)",
         )
         elementConversions.append(extraction)
         elementJavaTypes.append(elementTranslated.parameter.type.javaType)
@@ -1962,6 +1958,18 @@ extension JNISwift2JavaGenerator {
   struct TranslatedParameter {
     let parameter: JavaParameter
     let conversion: JavaNativeConversionStep
+
+    // Keep java.util visible without renaming callback types or JNI parameters. A leading $
+    // would be invalid when wrap-java imports this method back into Swift.
+    static func wrapperName(_ name: String) -> String {
+      name == "java" || name.hasPrefix("java$") ? name + "$" : name
+    }
+
+    var wrapperParameter: JavaParameter {
+      var local = parameter
+      local.name = Self.wrapperName(parameter.name)
+      return local
+    }
 
     var asyncValueName: String { "\(parameter.name)$value" }
   }

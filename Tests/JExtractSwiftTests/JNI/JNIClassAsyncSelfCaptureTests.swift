@@ -40,7 +40,7 @@ struct JNIAsyncSelfCaptureTests {
         let selfPointer$receiver = selfPointer$.pointee
         ...
         nonisolated(unsafe) let task$inputs = (globalResultSink, selfPointer$receiver, item$value, other$value)
-        let task$body: @Sendable () async -> Void = {
+        @Sendable func task$body() async {
           let (globalResultSink, selfPointer$receiver, item$value, other$value) = task$inputs
           let swiftResult$ = await selfPointer$receiver.compute(item$value, other$value)
         """
@@ -68,7 +68,7 @@ struct JNIAsyncSelfCaptureTests {
         ...
         let named$value = namedswiftObject$
         ...
-        let task$body: @Sendable () async -> Void = {
+        @Sendable func task$body() async {
         ...
           let swiftResult$ = await SwiftModule.read(pair$value, task$inputs.items$value, named$value)
         """
@@ -97,7 +97,7 @@ struct JNIAsyncSelfCaptureTests {
         ...
         let pair$value = (pair_0$callback, pair_1$.pointee, String(fromJNI: pair_2, in: environment))
         ...
-        let task$body: @Sendable () async -> Void = {
+        @Sendable func task$body() async {
           let (globalResultSink, pair$value) = task$inputs
           let swiftResult$ = await SwiftModule.run(pair$value)
         """
