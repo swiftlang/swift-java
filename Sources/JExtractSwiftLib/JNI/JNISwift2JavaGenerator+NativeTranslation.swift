@@ -1407,6 +1407,17 @@ extension JNISwift2JavaGenerator {
       self.conversion = conversion.localRefOutermostJNIValue()
       self.outParameters = outParameters
     }
+
+    /// Evaluate the call before allocating storage so a throw cannot leak it.
+    /// Preserve the type context that `initialize(to:)` provides for overload resolution.
+    mutating func bindThrowingCallBeforeAllocation() {
+      switch conversion {
+      case .getJNILocalRefValue(.allocateSwiftValue(_, _, let type)), .genericValueIndirectReturn(_, let type, _):
+        conversion = .aggregate(variable: "swiftResult$", type: type, [conversion])
+      default:
+        break
+      }
+    }
   }
 
   /// Describes how to convert values between Java types and Swift through JNI
@@ -1541,7 +1552,7 @@ extension JNISwift2JavaGenerator {
 
     indirect case labelessAssignmentOfVariable(NativeSwiftConversionStep, swiftType: SwiftType)
 
-    indirect case aggregate(variable: String, [NativeSwiftConversionStep])
+    indirect case aggregate(variable: String, type: SwiftType? = nil, [NativeSwiftConversionStep])
 
     indirect case replacingPlaceholder(NativeSwiftConversionStep, placeholder: NativeSwiftConversionStep)
 
@@ -2224,9 +2235,10 @@ extension JNISwift2JavaGenerator {
       case .labelessAssignmentOfVariable(let name, let swiftType):
         return "\(swiftType)(\(JNISwift2JavaGenerator.indirectVariableName(for: name.render(&printer, placeholder))))"
 
-      case .aggregate(let variable, let steps):
+      case .aggregate(let variable, let type, let steps):
         precondition(!steps.isEmpty, "Aggregate must contain steps")
-        printer.print("let \(variable) = \(placeholder)")
+        let annotation = type.map { ": \($0)" } ?? ""
+        printer.print("let \(variable)\(annotation) = \(placeholder)")
         let steps = steps.map {
           $0.render(&printer, variable)
         }

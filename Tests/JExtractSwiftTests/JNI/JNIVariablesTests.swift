@@ -242,8 +242,7 @@ struct JNIVariablesTests {
         public func Java_com_example_swift_MyClass__00024getComputedThrowing__J(environment: JNIEnvironment!, thisClass: JNITypes.jclass, selfPointer: jlong) -> jlong {
           ...
           do {
-            let swiftResult$ = try selfPointer$.pointee.computedThrowing
-            return swiftResult$.getJNILocalRefValue(in: environment)
+            return try selfPointer$.pointee.computedThrowing.getJNILocalRefValue(in: environment)
           } catch {
             environment.throwSwiftErrorAsJava(error)
             return 0

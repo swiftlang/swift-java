@@ -32,8 +32,6 @@ struct JNIModuleTests {
       public func methodA() throws
       public func methodB() throws -> Int64
       public func methodC() throws -> String
-      public struct Payload {}
-      public func makePayload() throws -> Payload
     """
 
   @Test
@@ -258,8 +256,7 @@ struct JNIModuleTests {
         @_cdecl("Java_com_example_swift_SwiftModule__00024methodB__")
         public func Java_com_example_swift_SwiftModule__00024methodB__(environment: JNIEnvironment!, thisClass: JNITypes.jclass) -> jlong {
           do {
-            let swiftResult$ = try SwiftModule.methodB()
-            return swiftResult$.getJNILocalRefValue(in: environment)
+            return try SwiftModule.methodB().getJNILocalRefValue(in: environment)
           } catch {
             environment.throwSwiftErrorAsJava(error)
             return 0
@@ -270,28 +267,38 @@ struct JNIModuleTests {
         @_cdecl("Java_com_example_swift_SwiftModule__00024methodC__")
         public func Java_com_example_swift_SwiftModule__00024methodC__(environment: JNIEnvironment!, thisClass: JNITypes.jclass) -> JNITypes.jstring? {
           do {
-            let swiftResult$ = try SwiftModule.methodC()
-            return swiftResult$.getJNILocalRefValue(in: environment)
+            return try SwiftModule.methodC().getJNILocalRefValue(in: environment)
           } catch {
             environment.throwSwiftErrorAsJava(error)
             return nil
           }
         }
         """,
+      ]
+    )
+  }
+
+  @Test(arguments: ["Payload", "Box<Payload>"])
+  func throwingOverload_resolvesResultBeforeAllocation(resultType: String) throws {
+    try assertOutput(
+      input: """
+        public struct Payload {}
+        public struct Box<T> {}
+        public func makePayload() throws -> \(resultType)
+        internal func makePayload() throws -> Int
+        """,
+      .jni,
+      .swift,
+      detectChunkByInitialLines: 1,
+      expectedChunks: [
         """
-        @_cdecl("Java_com_example_swift_SwiftModule__00024makePayload__")
-        public func Java_com_example_swift_SwiftModule__00024makePayload__(environment: JNIEnvironment!, thisClass: JNITypes.jclass) -> jlong {
-          do {
-            let swiftResult$ = try SwiftModule.makePayload()
-            let result$ = UnsafeMutablePointer<Payload>.allocate(capacity: 1)
-            result$.initialize(to: swiftResult$)
-            let resultBits$ = Int64(Int(bitPattern: result$))
-            return resultBits$.getJNILocalRefValue(in: environment)
-          } catch {
-            environment.throwSwiftErrorAsJava(error)
-            return 0
-          }
-        }
+        do {
+          let swiftResult$: \(resultType) = try SwiftModule.makePayload()
+          let result$ = UnsafeMutablePointer<\(resultType)>.allocate(capacity: 1)
+          result$.initialize(to: swiftResult$)
+          ...
+        } catch {
+          environment.throwSwiftErrorAsJava(error)
         """,
       ]
     )
