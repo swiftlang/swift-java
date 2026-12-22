@@ -32,6 +32,8 @@ struct JNIModuleTests {
       public func methodA() throws
       public func methodB() throws -> Int64
       public func methodC() throws -> String
+      public struct Payload {}
+      public func makePayload() throws -> Payload
     """
 
   @Test
@@ -256,7 +258,8 @@ struct JNIModuleTests {
         @_cdecl("Java_com_example_swift_SwiftModule__00024methodB__")
         public func Java_com_example_swift_SwiftModule__00024methodB__(environment: JNIEnvironment!, thisClass: JNITypes.jclass) -> jlong {
           do {
-            return try SwiftModule.methodB().getJNILocalRefValue(in: environment)
+            let swiftResult$ = try SwiftModule.methodB()
+            return swiftResult$.getJNILocalRefValue(in: environment)
           } catch {
             environment.throwSwiftErrorAsJava(error)
             return 0
@@ -267,10 +270,26 @@ struct JNIModuleTests {
         @_cdecl("Java_com_example_swift_SwiftModule__00024methodC__")
         public func Java_com_example_swift_SwiftModule__00024methodC__(environment: JNIEnvironment!, thisClass: JNITypes.jclass) -> JNITypes.jstring? {
           do {
-            return try SwiftModule.methodC().getJNILocalRefValue(in: environment)
+            let swiftResult$ = try SwiftModule.methodC()
+            return swiftResult$.getJNILocalRefValue(in: environment)
           } catch {
             environment.throwSwiftErrorAsJava(error)
             return nil
+          }
+        }
+        """,
+        """
+        @_cdecl("Java_com_example_swift_SwiftModule__00024makePayload__")
+        public func Java_com_example_swift_SwiftModule__00024makePayload__(environment: JNIEnvironment!, thisClass: JNITypes.jclass) -> jlong {
+          do {
+            let swiftResult$ = try SwiftModule.makePayload()
+            let result$ = UnsafeMutablePointer<Payload>.allocate(capacity: 1)
+            result$.initialize(to: swiftResult$)
+            let resultBits$ = Int64(Int(bitPattern: result$))
+            return resultBits$.getJNILocalRefValue(in: environment)
+          } catch {
+            environment.throwSwiftErrorAsJava(error)
+            return 0
           }
         }
         """,

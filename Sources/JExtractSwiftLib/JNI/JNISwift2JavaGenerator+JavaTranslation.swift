@@ -297,6 +297,10 @@ extension JNISwift2JavaGenerator {
           originalFunctionSignature: decl.functionSignature,
           mode: config.effectiveAsyncFuncMode,
         )
+      } else if decl.isThrowing && !decl.functionSignature.result.type.isVoid {
+        // Evaluate the call before converting its result so a throw cannot leak allocated storage.
+        let conversion = nativeFunctionSignature.result.conversion
+        nativeFunctionSignature.result.conversion = .aggregate(variable: "swiftResult$", [conversion])
       }
 
       var thrownJavaType: JavaType?

@@ -289,7 +289,9 @@ struct JNIOperatorsTests {
         @_cdecl("Java_com_example_swift_Number__00024plusPlusPlus__J")
         public func Java_com_example_swift_Number__00024plusPlusPlus__J(environment: JNIEnvironment!, thisClass: JNITypes.jclass, value: jlong) -> jlong {
           ...
-            result$.initialize(to: (try ((value$.pointee)+++)))
+            let swiftResult$ = (try ((value$.pointee)+++))
+            let result$ = UnsafeMutablePointer<Number>.allocate(capacity: 1)
+            result$.initialize(to: swiftResult$)
           ...
         }
         """
