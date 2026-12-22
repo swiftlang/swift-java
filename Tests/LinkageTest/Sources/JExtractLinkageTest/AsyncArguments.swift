@@ -17,6 +17,10 @@ import Distributed
 // Compile the generated JNI thunks in Swift 6. The element type deliberately lacks Sendable.
 public final class Item {
   @MainActor public static func load(_ items: [Item]) async {}
+
+  public static func read(_ worker: some ChildWorker) -> Int64 {
+    worker.read()
+  }
 }
 
 public actor Store {

@@ -614,7 +614,7 @@ extension JNISwift2JavaGenerator {
     let nativeSignature = translatedDecl.nativeFunctionSignature
 
     let tryClause: String = decl.isThrowing ? "try " : ""
-    let isAsync = decl.isAsync || decl.isIsolated || decl.isImplicitlyAsync
+    let isAsync = translatedDecl.isAsyncDowncall
 
     // Regular parameters.
     var arguments: [String] = [String]()

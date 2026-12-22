@@ -19,9 +19,13 @@ import SwiftJavaJNICore
 import SwiftSyntax
 
 extension ExtractedFunc {
+  var isAsyncDowncall: Bool {
+    isAsync || isIsolated || isImplicitlyAsync
+  }
+
   /// An async task may outlive the Java arena where it would have to write back a mutation.
   var hasUnsupportedAsyncMutation: Bool {
-    guard isAsync || isIsolated || isImplicitlyAsync else { return false }
+    guard isAsyncDowncall else { return false }
     if case .instance(.inout, _) = functionSignature.selfParameter { return true }
     if functionSignature.parameters.contains(where: \.isInout) { return true }
 
@@ -105,10 +109,7 @@ extension JNISwift2JavaGenerator {
   /// Swift does not allow mutating actor-isolated state from outside the actor, not even with `await`,
   /// and there are no async setters, so no thunk can be generated for it. The getter is still exported (as an async accessor).
   private func isActorIsolatedSetter(_ decl: ExtractedFunc) -> Bool {
-    guard decl.apiKind == .setter || decl.apiKind == .subscriptSetter,
-      decl.functionSignature.isAsync || decl.functionSignature.isIsolated
-        || decl.functionSignature.isImplicitlyAsync
-    else {
+    guard decl.apiKind == .setter || decl.apiKind == .subscriptSetter, decl.isAsyncDowncall else {
       return false
     }
 
@@ -281,7 +282,7 @@ extension JNISwift2JavaGenerator {
       let javaName = javaIdentifiers.makeJavaMethodName(decl)
 
       // Swift -> Java
-      let isAsync = decl.isAsync || decl.isIsolated || decl.isImplicitlyAsync
+      let isAsync = decl.isAsyncDowncall
       var signatureTranslation = self
       signatureTranslation.isAsyncCall = isAsync
       var translatedFunctionSignature = try signatureTranslation.translate(
@@ -358,9 +359,7 @@ extension JNISwift2JavaGenerator {
         isStatic: decl.isStatic || decl.isClass || !decl.hasParent || decl.isInitializer,
         isThrowing: decl.isThrowing,
         thrownJavaType: thrownJavaType,
-        isAsync: decl.isAsync,
-        isIsolated: decl.isIsolated,
-        isImplicitlyAsync: decl.functionSignature.isImplicitlyAsync,
+        isAsyncDowncall: isAsync,
         nativeFunctionName: "$\(javaName)",
         parentName: parentName,
         functionTypes: funcTypes,
@@ -1909,11 +1908,7 @@ extension JNISwift2JavaGenerator {
     /// The Java exception type for functions with typed throws of an extracted error type, `nil` otherwise.
     var thrownJavaType: JavaType?
 
-    var isAsync: Bool
-
-    var isIsolated: Bool
-
-    var isImplicitlyAsync: Bool
+    var isAsyncDowncall: Bool
 
     /// The name of the native function
     var nativeFunctionName: String
@@ -1936,10 +1931,9 @@ extension JNISwift2JavaGenerator {
     }
 
     func throwsClause() -> String {
-      let isSyncThrowing = !(isAsync || isIsolated || isImplicitlyAsync)
-      let thrownException = (isSyncThrowing ? thrownJavaType?.fullyQualifiedClassName : nil) ?? "Exception"
+      let thrownException = (isAsyncDowncall ? nil : thrownJavaType?.fullyQualifiedClassName) ?? "Exception"
       guard !translatedFunctionSignature.exceptions.isEmpty else {
-        return isThrowing && isSyncThrowing ? " throws \(thrownException)" : ""
+        return isThrowing && !isAsyncDowncall ? " throws \(thrownException)" : ""
       }
 
       let signatureExceptions = translatedFunctionSignature.exceptions.compactMap(\.type.className).joined(

@@ -18,6 +18,10 @@ import Testing
 
 @Suite
 struct JNIAsyncTests {
+  private static let classToClass = """
+    class MyClass { }
+    public func async(c: MyClass) async -> MyClass
+    """
 
   @Test("Import: async -> Void (Java, CompletableFuture)")
   func completableFuture_asyncVoid_java() throws {
@@ -213,10 +217,7 @@ struct JNIAsyncTests {
         @_cdecl("Java_com_example_swift_SwiftModule__00024async__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
         public func Java_com_example_swift_SwiftModule__00024async__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, i: jlong, result_sink: JNITypes.jobject?) {
           let i$value = Int64(fromJNI: i, in: environment)
-          let globalResultSink = SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: result_sink!, environment: environment)
-          nonisolated(unsafe) let task$inputs = (globalResultSink, i$value)
-          let task$body: @Sendable () async -> Void = {
-            let (globalResultSink, i$value) = task$inputs
+          ...
             let swiftResult$ = await SwiftModule.async(i: i$value)
             let environment = try! JavaVirtualMachine.shared().environment()
             if globalResultSink.isDone() { return }
@@ -236,11 +237,7 @@ struct JNIAsyncTests {
   @Test("Import: (MyClass) async -> MyClass (Java, CompletableFuture)")
   func completableFuture_asyncMyClassToMyClass_java() throws {
     try assertOutput(
-      input: """
-        class MyClass { }
-
-        public func async(c: MyClass) async -> MyClass
-        """,
+      input: Self.classToClass,
       .jni,
       .java,
       detectChunkByInitialLines: 2,
@@ -271,11 +268,7 @@ struct JNIAsyncTests {
   @Test("Import: (MyClass) async -> MyClass (Swift, CompletableFuture)")
   func completableFuture_asyncMyClassToMyClass_swift() throws {
     try assertOutput(
-      input: """
-        class MyClass { }
-
-        public func async(c: MyClass) async -> MyClass
-        """,
+      input: Self.classToClass,
       .jni,
       .swift,
       detectChunkByInitialLines: 1,
@@ -290,13 +283,12 @@ struct JNIAsyncTests {
             fatalError("c memory address was null in call to \\(#function)!")
           }
           let c$value = c$.pointee
-          let globalResultSink = SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: result_sink!, environment: environment)
+          ...
           nonisolated(unsafe) let task$inputs = (globalResultSink, c$value)
           let task$body: @Sendable () async -> Void = {
             let (globalResultSink, c$value) = task$inputs
             let swiftResult$ = await SwiftModule.async(c: c$value)
-            let environment = try! JavaVirtualMachine.shared().environment()
-            if globalResultSink.isDone() { return }
+            ...
             try! environment.withLocalFrame {
               let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
               result$.initialize(to: swiftResult$)
@@ -354,11 +346,7 @@ struct JNIAsyncTests {
         @_cdecl("Java_com_example_swift_SwiftModule__00024async__Ljava_lang_String_2Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
         public func Java_com_example_swift_SwiftModule__00024async__Ljava_lang_String_2Lorg_swift_swiftkit_core_SwiftAsyncResultSink_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, s: JNITypes.jstring?, result_sink: JNITypes.jobject?) {
           let s$value = String(fromJNI: s, in: environment)
-          let globalResultSink = SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: result_sink!, environment: environment)
-          nonisolated(unsafe) let task$inputs = (globalResultSink, s$value)
-          let task$body: @Sendable () async -> Void = {
-            let (globalResultSink, s$value) = task$inputs
-            ...
+          ...
             let swiftResult$ = await SwiftModule.async(s: s$value)
             ...
             globalResultSink.complete(Optional<SwiftJava.JavaObject>(fromJNI: swiftResult$.getJNILocalRefValue(in: environment), in: environment))
@@ -375,11 +363,7 @@ struct JNIAsyncTests {
     config.asyncFuncMode = .legacyFuture
 
     try assertOutput(
-      input: """
-        class MyClass { }
-
-        public func async(c: MyClass) async -> MyClass
-        """,
+      input: Self.classToClass,
       config: config,
       .jni,
       .java,
@@ -408,11 +392,7 @@ struct JNIAsyncTests {
     config.asyncFuncMode = .legacyFuture
 
     try assertOutput(
-      input: """
-        class MyClass { }
-
-        public func async(c: MyClass) async -> MyClass
-        """,
+      input: Self.classToClass,
       config: config,
       .jni,
       .swift,
