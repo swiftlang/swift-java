@@ -623,11 +623,7 @@ extension JNISwift2JavaGenerator {
 
     for (idx, parameter) in nativeSignature.parameters.enumerated() {
       let javaParameterName = translatedDecl.translatedFunctionSignature.parameters[idx].parameter.name
-      let lowered = parameter.conversion.render(
-        &printer,
-        javaParameterName,
-        asyncCallback: isAsync && !parameter.callbackParameters.isEmpty
-      )
+      let lowered = parameter.conversion.render(&printer, javaParameterName, asyncArgument: isAsync)
       arguments.append(lowered)
 
       parameter.indirectConversion.flatMap {
@@ -666,10 +662,9 @@ extension JNISwift2JavaGenerator {
 
     // The Java arena can close as soon as the JNI call returns. Load Swift values before scheduling work.
     if isAsync {
-      for (index, parameter) in nativeSignature.parameters.enumerated() where parameter.callbackParameters.isEmpty {
-        let name = translatedDecl.translatedFunctionSignature.parameters[index].parameter.name
-        printer.print("let \(name)$value = \(arguments[index])")
-        arguments[index] = "\(name)$value"
+      for (index, parameter) in translatedDecl.translatedFunctionSignature.parameters.enumerated() {
+        printer.print("let \(parameter.asyncValueName) = \(arguments[index])")
+        arguments[index] = parameter.asyncValueName
       }
     }
 

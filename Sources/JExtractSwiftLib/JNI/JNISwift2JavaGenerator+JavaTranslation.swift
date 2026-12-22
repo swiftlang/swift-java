@@ -54,10 +54,14 @@ extension JNISwift2JavaGenerator {
     do {
       translated = try self.javaTranslator.translate(decl)
     } catch JavaTranslationError.unsupportedAsyncMutation {
-      self.logger.warning("Skipping '\(decl.swiftDecl.qualifiedNameForDebug)': an async task cannot write back to a closed Swift arena.")
+      if skippedAsyncDecls.insert(decl).inserted {
+        self.logger.warning("Skipping '\(decl.swiftDecl.qualifiedNameForDebug)': an async task cannot write back to a closed Swift arena.")
+      }
       return nil
     } catch JavaTranslationError.unsupportedAsyncBuffer {
-      self.logger.warning("Skipping '\(decl.swiftDecl.qualifiedNameForDebug)': a borrowed JNI buffer cannot outlive the call.")
+      if skippedAsyncDecls.insert(decl).inserted {
+        self.logger.warning("Skipping '\(decl.swiftDecl.qualifiedNameForDebug)': a borrowed JNI buffer cannot outlive the call.")
+      }
       return nil
     } catch {
       self.logger.debug("Failed to translate: '\(decl.swiftDecl.qualifiedNameForDebug)'; \(error)")
@@ -84,7 +88,7 @@ extension JNISwift2JavaGenerator {
       return false
     }
 
-    if skippedActorIsolatedSetters.insert(decl).inserted {
+    if skippedAsyncDecls.insert(decl).inserted {
       self.logger.warning(
         "Skipping setter for '\(decl.swiftDecl.qualifiedNameForDebug)': actor-isolated state cannot be mutated from outside the actor. Expose an isolated method that performs the mutation instead."
       )
@@ -166,7 +170,10 @@ extension JNISwift2JavaGenerator {
     /// Module-qualified identities of extracted types that are surfaced to Java as `SwiftError` exceptions.
     let errorTypes: Set<SwiftNominalIdentity>
     let javaIdentifiers: JavaIdentifierFactory
-    var resultArenaName = ArenaParameterName.caller
+    var isAsyncCall = false
+    var resultArenaName: String {
+      isAsyncCall && config.effectiveAsyncFuncMode == .completableFuture ? ArenaParameterName.asyncResult : ArenaParameterName.caller
+    }
 
     func translate(enumCase: ExtractedEnumCase) throws -> TranslatedEnumCase {
       let methodName = "" // TODO: Used for closures, replace with better name?
@@ -248,9 +255,7 @@ extension JNISwift2JavaGenerator {
       // Swift -> Java
       let isAsync = decl.isAsync || decl.isIsolated || decl.isImplicitlyAsync
       var signatureTranslation = self
-      if isAsync && config.effectiveAsyncFuncMode == .completableFuture {
-        signatureTranslation.resultArenaName = ArenaParameterName.asyncResult
-      }
+      signatureTranslation.isAsyncCall = isAsync
       var translatedFunctionSignature = try signatureTranslation.translate(
         functionSignature: decl.functionSignature,
         methodName: javaName,
@@ -788,6 +793,7 @@ extension JNISwift2JavaGenerator {
       nativeFunctionSignature.result.conversion = .asyncCompleteFuture(
         swiftFunctionResultType: originalFunctionSignature.result.type,
         nativeFunctionSignature: nativeFunctionSignature,
+        argumentNames: translatedFunctionSignature.parameters.map(\.asyncValueName),
         isThrowing: originalFunctionSignature.isThrowing || originalFunctionSignature.isImplicitlyThrowing,
         mode: mode
       )
@@ -823,7 +829,7 @@ extension JNISwift2JavaGenerator {
           type: interfacejavaType,
           annotations: parameterAnnotations,
         ),
-        conversion: .placeholder,
+        conversion: isAsyncCall ? .requireNonNull(.placeholder, message: "\(parameterName) must not be null") : .placeholder,
       )
     }
 
@@ -1939,6 +1945,8 @@ extension JNISwift2JavaGenerator {
   struct TranslatedParameter {
     let parameter: JavaParameter
     let conversion: JavaNativeConversionStep
+
+    var asyncValueName: String { "\(parameter.name)$value" }
   }
 
   /// Represent a Swift API result translated to Java.

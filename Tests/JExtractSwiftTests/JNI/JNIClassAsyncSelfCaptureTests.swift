@@ -39,9 +39,10 @@ struct JNIAsyncSelfCaptureTests {
         ...
         let selfPointer$value = selfPointer$.pointee
         ...
-        nonisolated(unsafe) let task$body: () async -> Void = {
-        ...
-        let swiftResult$ = await selfPointer$value.compute(item$value, other$value)
+        nonisolated(unsafe) let task$inputs = (globalResultSink, selfPointer$value, item$value, other$value)
+        let task$body: @Sendable () async -> Void = {
+          let (globalResultSink, selfPointer$value, item$value, other$value) = task$inputs
+          let swiftResult$ = await selfPointer$value.compute(item$value, other$value)
         """
       ]
     )
@@ -67,7 +68,7 @@ struct JNIAsyncSelfCaptureTests {
         ...
         let named$value = namedswiftObject$
         ...
-        nonisolated(unsafe) let task$body: () async -> Void = {
+        let task$body: @Sendable () async -> Void = {
         ...
           let swiftResult$ = await SwiftModule.read(pair$value, items$value, named$value)
         """
@@ -87,23 +88,54 @@ struct JNIAsyncSelfCaptureTests {
       detectChunkByInitialLines: 1,
       expectedChunks: [
         """
-        let pair_1$value = pair_1$.pointee
-        let pair_2$value = String(fromJNI: pair_2, in: environment)
-        let pair_0 = environment.swiftInterface.NewGlobalRef(environment, pair_0)
-        ...
-        nonisolated(unsafe) let task$body: () async -> Void = {
-        ...
-          deferEnvironment.swiftInterface.DeleteGlobalRef(deferEnvironment, pair_0)
-        ...
-          let swiftResult$ = await SwiftModule.run(({
-            let environment = try! JavaVirtualMachine.shared().environment()
+        let pair_0$holder = SwiftJava.JavaObjectHolder(object: pair_0!, environment: environment)
+        let pair_0$callback: () -> Void = {
+          let environment = try! JavaVirtualMachine.shared().environment()
+          return withExtendedLifetime(pair_0$holder) { holder in
+            let pair_0 = holder.object
             let class$ = environment.swiftInterface.GetObjectClass(environment, pair_0)
         ...
-          , pair_1$value, pair_2$value))
+        let pair$value = (pair_0$callback, pair_1$.pointee, String(fromJNI: pair_2, in: environment))
+        ...
+        let task$body: @Sendable () async -> Void = {
+          let (globalResultSink, pair$value) = task$inputs
+          let swiftResult$ = await SwiftModule.run(pair$value)
         """
       ],
       notExpectedChunks: [
-        "NewGlobalRef(environment, pair_2)"
+        "DeleteGlobalRef(deferEnvironment, pair_0)",
+        "NewGlobalRef(environment, pair_2)",
+      ]
+    )
+  }
+
+  @Test("An async call retains throwing and escaping callbacks through their own wrappers")
+  func asyncThrowingAndEscapingCallbacks() throws {
+    try assertOutput(
+      input: """
+        public func install(_ get: () throws -> Int64, _ notify: @escaping (Int64) -> Void) async throws
+        """,
+      .jni,
+      .swift,
+      detectChunkByInitialLines: 1,
+      expectedChunks: [
+        """
+        let get$callback: () throws -> Int64 = {
+          let environment = try! JavaVirtualMachine.shared().environment()
+          return try withExtendedLifetime(get$holder) { holder in
+          ...
+            try environment.rethrowPendingJavaException()
+        ...
+        let notify$callback: (Int64) -> Void = {
+          ...
+          let javaInterface_notify$ = JavaSwiftModule_install_notify(javaThis: notify, environment: environment)
+        ...
+          try await SwiftModule.install(get$value, notify$value)
+        """
+      ],
+      notExpectedChunks: [
+        "NewGlobalRef(environment, notify)",
+        "let notify$holder",
       ]
     )
   }

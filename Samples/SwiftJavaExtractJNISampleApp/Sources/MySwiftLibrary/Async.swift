@@ -47,6 +47,11 @@ public final class AsyncArgumentProbe: Sendable {
   }
 }
 
+public func asyncStoreCallback(_ pair: (() -> Void, MySwiftClass), in manager: CallbackManager) async -> Int64 {
+  manager.setCallback(callback: pair.0)
+  return pair.1.x
+}
+
 public func asyncOptional(i: Int64) async throws -> Int64? {
   try await Task.sleep(for: .milliseconds(100))
   return i

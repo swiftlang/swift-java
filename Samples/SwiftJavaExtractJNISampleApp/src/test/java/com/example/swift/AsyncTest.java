@@ -18,6 +18,7 @@ import com.example.swift.MySwiftClass;
 import com.example.swift.MySwiftLibrary;
 import org.junit.jupiter.api.Test;
 import org.swift.swiftkit.core.SwiftArena;
+import org.swift.swiftkit.core.tuple.Tuple2;
 
 import java.lang.ref.WeakReference;
 import java.time.Duration;
@@ -31,6 +32,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -80,6 +82,32 @@ public class AsyncTest {
             }
             probe.allowRead();
             assertEquals(42L, result.get(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void asyncTupleCallbackSurvivesCompletion() throws Exception {
+        try (var arena = SwiftArena.ofConfined()) {
+            var manager = CallbackManager.init(arena);
+            var called = new AtomicBoolean();
+            Runnable callback = () -> called.set(true);
+            var callbackRef = new WeakReference<>(callback);
+            Future<Long> result;
+            try (var inputs = SwiftArena.ofConfined()) {
+                var value = MySwiftClass.init(42, 0, inputs);
+                assertThrows(NullPointerException.class,
+                        () -> MySwiftLibrary.asyncStoreCallback(new Tuple2<>(null, value), manager));
+                result = MySwiftLibrary.asyncStoreCallback(new Tuple2<>(callback, value), manager);
+            }
+            callback = null;
+            assertEquals(42L, result.get(5, TimeUnit.SECONDS));
+
+            // Swift's stored closure must keep the Java callback alive after completion.
+            System.gc();
+            assertNotNull(callbackRef.get());
+            assertFalse(called.get());
+            manager.triggerCallback();
+            assertTrue(called.get());
         }
     }
 

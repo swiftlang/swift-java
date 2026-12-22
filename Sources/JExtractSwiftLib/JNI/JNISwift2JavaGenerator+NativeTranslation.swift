@@ -334,7 +334,7 @@ extension JNISwift2JavaGenerator {
       genericRequirements: [SwiftGenericRequirement]
     ) throws -> NativeParameter {
       var allJNIParameters: [JavaParameter] = []
-      var elementParameters: [(label: String?, parameter: NativeParameter)] = []
+      var elementConversions: [(label: String?, conversion: NativeSwiftConversionStep)] = []
 
       for (idx, element) in elements.enumerated() {
         let elementParamName = "\(parameterName)_\(idx)"
@@ -347,12 +347,12 @@ extension JNISwift2JavaGenerator {
           genericRequirements: genericRequirements
         )
         allJNIParameters.append(contentsOf: elementNative.parameters)
-        elementParameters.append((label: element.label, parameter: elementNative))
+        elementConversions.append((label: element.label, conversion: elementNative.conversion))
       }
 
       return NativeParameter(
         parameters: allJNIParameters,
-        conversion: .tupleConstruct(elements: elementParameters),
+        conversion: .tupleConstruct(elements: elementConversions),
         indirectConversion: nil,
         conversionCheck: nil
       )
@@ -454,7 +454,7 @@ extension JNISwift2JavaGenerator {
         conversion: .closureLowering(
           parameters: parameters,
           result: result,
-          isThrowing: functionType.isThrowing
+          functionType: functionType
         ),
         indirectConversion: nil,
         conversionCheck: nil
@@ -1373,15 +1373,6 @@ extension JNISwift2JavaGenerator {
   }
 
   struct NativeParameter {
-    /// Only callbacks still need their Java objects after argument conversion.
-    var callbackParameters: [JavaParameter] {
-      switch conversion {
-      case .closureLowering, .escapingClosureLowering: parameters
-      case .tupleConstruct(let elements): elements.flatMap(\.parameter.callbackParameters)
-      default: []
-      }
-    }
-
     /// One Swift parameter can be lowered to multiple parameters.
     /// E.g. 'Optional<Int>' as (descriptor, value) pair.
     var parameters: [JavaParameter]
@@ -1424,7 +1415,7 @@ extension JNISwift2JavaGenerator {
     var borrowsBuffer: Bool {
       switch self {
       case .jniByteArrayToUnsafeRawBufferPointer: true
-      case .tupleConstruct(let elements): elements.contains { $0.parameter.conversion.borrowsBuffer }
+      case .tupleConstruct(let elements): elements.contains { $0.conversion.borrowsBuffer }
       default: false
       }
     }
@@ -1482,9 +1473,8 @@ extension JNISwift2JavaGenerator {
     /// of the `Unsafe(Mutable)Pointer` types in Swift.
     indirect case pointee(NativeSwiftConversionStep)
 
-    /// Non-escaping closure lowering. When `isThrowing`, a Java exception thrown by the
-    /// upcall is rethrown in Swift as a `Throwable`.
-    indirect case closureLowering(parameters: [NativeParameter], result: NativeResult, isThrowing: Bool)
+    /// Direct JNI upcall. A throwing callback rethrows Java exceptions as Swift errors.
+    indirect case closureLowering(parameters: [NativeParameter], result: NativeResult, functionType: SwiftFunctionType)
 
     /// Escaping closure lowering using the protocol infrastructure.
     /// This uses UpcallConversionStep for full support of optionals, arrays, custom types, etc.
@@ -1550,6 +1540,7 @@ extension JNISwift2JavaGenerator {
     indirect case asyncCompleteFuture(
       swiftFunctionResultType: SwiftType,
       nativeFunctionSignature: NativeFunctionSignature,
+      argumentNames: [String],
       isThrowing: Bool,
       mode: JExtractAsyncFuncMode
     )
@@ -1571,7 +1562,7 @@ extension JNISwift2JavaGenerator {
 
     /// Constructs a Swift tuple from individually-converted elements.
     /// E.g. `(label0: conv0, conv1)` for `(label0: Int, String)`
-    indirect case tupleConstruct(elements: [(label: String?, parameter: NativeParameter)])
+    indirect case tupleConstruct(elements: [(label: String?, conversion: NativeSwiftConversionStep)])
 
     /// Destructures a Swift tuple result and writes each element to an out-parameter.
     indirect case tupleDestructure(elements: [(index: Int, label: String?, conversion: NativeSwiftConversionStep, outParamName: String, javaType: JavaType)])
@@ -1589,7 +1580,17 @@ extension JNISwift2JavaGenerator {
     }
 
     /// Returns the conversion string applied to the placeholder.
-    func render(_ printer: inout SwiftPrinter, _ placeholder: String, asyncCallback: Bool = false) -> String {
+    func render(_ printer: inout SwiftPrinter, _ placeholder: String, asyncArgument: Bool = false) -> String {
+      // Outside the Swift call even a closure nested in a tuple needs its own type context.
+      func bindCallback(_ expression: String, type: SwiftFunctionType) -> String {
+        guard asyncArgument else { return expression }
+        var localType = type
+        localType.isEscaping = false
+        let name = "\(placeholder)$callback"
+        printer.print("let \(name): \(localType) = \(expression)")
+        return name
+      }
+
       // NOTE: 'printer' is used if the conversion wants to cause side-effects.
       // E.g. storing a temporary values into a variable.
       switch self {
@@ -1783,7 +1784,12 @@ extension JNISwift2JavaGenerator {
         let inner = inner.render(&printer, placeholder)
         return "\(inner).pointee"
 
-      case .closureLowering(let parameters, let nativeResult, let isThrowing):
+      case .closureLowering(let parameters, let nativeResult, let functionType):
+        let isThrowing = functionType.isThrowing
+        if asyncArgument {
+          // A callback in a tuple can escape the async call. Its closure owns the global reference.
+          printer.print("let \(placeholder)$holder = SwiftJava.JavaObjectHolder(object: \(placeholder)!, environment: environment)")
+        }
         var printer = SwiftPrinter()
 
         let methodSignature = MethodSignature(
@@ -1802,9 +1808,13 @@ extension JNISwift2JavaGenerator {
         let closureParameters = !parameters.isEmpty ? "\(names.joined(separator: .comma)) in" : ""
         printer.print("{ \(closureParameters)")
         printer.indent()
-        if asyncCallback {
+        if asyncArgument {
           // Swift may invoke the callback on another thread after a suspension.
           printer.print("let environment = try! JavaVirtualMachine.shared().environment()")
+          let tryKeyword = isThrowing ? "try " : ""
+          printer.print("return \(tryKeyword)withExtendedLifetime(\(placeholder)$holder) { holder in")
+          printer.indent()
+          printer.print("let \(placeholder) = holder.object")
         }
 
         // TODO: Add support for types that are lowered to multiple parameters in closures
@@ -1854,10 +1864,14 @@ extension JNISwift2JavaGenerator {
           }
         }
 
+        if asyncArgument {
+          printer.outdent()
+          printer.print("}")
+        }
         printer.outdent()
         printer.print("}")
 
-        return printer.finalize()
+        return bindCallback(printer.finalize(), type: functionType)
 
       case .escapingClosureLowering(let syntheticFunction):
         var printer = SwiftPrinter()
@@ -1916,7 +1930,7 @@ extension JNISwift2JavaGenerator {
           """
         )
 
-        return printer.finalize()
+        return bindCallback(printer.finalize(), type: fn)
 
       case .initializeSwiftJavaWrapper(let inner, let wrapperName):
         let inner = inner.render(&printer, placeholder)
@@ -2070,6 +2084,7 @@ extension JNISwift2JavaGenerator {
       case .asyncCompleteFuture(
         let swiftFunctionResultType,
         let nativeFunctionSignature,
+        let argumentNames,
         let isThrowing,
         let mode
       ):
@@ -2086,10 +2101,6 @@ extension JNISwift2JavaGenerator {
           globalRefs.append(outParameter.name)
         }
 
-        for parameter in nativeFunctionSignature.parameters.flatMap(\.callbackParameters) {
-          printer.print("let \(parameter.name) = environment.swiftInterface.NewGlobalRef(environment, \(parameter.name))")
-          globalRefs.append(parameter.name)
-        }
         let receiverInit =
           if cancellable {
             "SwiftJavaRuntimeSupport.SwiftAsyncResultSink(javaThis: \(resultParameter)!, environment: environment)"
@@ -2116,7 +2127,7 @@ extension JNISwift2JavaGenerator {
           let isVoid = swiftFunctionResultType.isVoid
           let binding = isVoid ? "" : "let swiftResult$ = "
           printer.print("\(binding)\(tryAwaitString) \(placeholderWithoutTry)")
-          printer.print("environment = try! JavaVirtualMachine.shared().environment()")
+          printer.print("let environment = try! JavaVirtualMachine.shared().environment()")
           if cancellable {
             printer.print("if \(receiver).isDone() { return }")
           }
@@ -2157,9 +2168,14 @@ extension JNISwift2JavaGenerator {
           }
         }
 
-        // The operation owns the Swift inputs and global JNI references. Transfer it to exactly one task.
-        printer.printBraceBlock("nonisolated(unsafe) let task$body: () async -> Void =") { printer in
-          printer.print("var environment = try! JavaVirtualMachine.shared().environment()")
+        // Only transfer the owned inputs. Keep the task Sendable so it cannot capture arena pointers or JNIEnv.
+        var inputs = [receiver] + nativeFunctionSignature.result.outParameters.map(\.name)
+        if nativeFunctionSignature.selfParameter != nil { inputs.append("selfPointer$value") }
+        inputs += argumentNames
+        let bindings = inputs.count == 1 ? receiver : "(\(inputs.joined(separator: .comma)))"
+        printer.print("nonisolated(unsafe) let task$inputs = \(bindings)")
+        printer.printBraceBlock("let task$body: @Sendable () async -> Void =") { printer in
+          printer.print("let \(bindings) = task$inputs")
           if !globalRefs.isEmpty {
             printer.printBraceBlock("defer") { printer in
               // Defer might run on any thread, so we need to reattach.
@@ -2253,13 +2269,7 @@ extension JNISwift2JavaGenerator {
 
       case .tupleConstruct(let elements):
         let parts = elements.enumerated().map { idx, element in
-          let name = "\(placeholder)_\(idx)"
-          var converted = element.parameter.conversion.render(&printer, name, asyncCallback: asyncCallback)
-          if asyncCallback && element.parameter.callbackParameters.isEmpty {
-            // Form the callback in the task, but load its siblings while their arena is alive.
-            printer.print("let \(name)$value = \(converted)")
-            converted = "\(name)$value"
-          }
+          let converted = element.conversion.render(&printer, "\(placeholder)_\(idx)", asyncArgument: asyncArgument)
           if let label = element.label {
             return "\(label): \(converted)"
           } else {
