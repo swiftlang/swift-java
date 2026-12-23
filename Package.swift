@@ -169,8 +169,9 @@ let package = Package(
     .package(url: "https://github.com/apple/swift-system", from: "1.4.0"),
     .package(url: "https://github.com/apple/swift-log", from: "1.2.0"),
     // primarily for ordered collections
-    // FIXME: swift-collections 1.7.0 raised its minimum toolchain to Swift 6.2; stay below it while we still support Swift 6.1
-    .package(url: "https://github.com/apple/swift-collections", "1.3.0"..<"1.7.0"),
+    // swift-collections 1.7.0 raised its minimum toolchain to Swift 6.2. SwiftPM skips releases whose manifest the
+    // toolchain can't read, so Swift 6.1 still resolves 1.6.x while newer toolchains may use 1.7.
+    .package(url: "https://github.com/apple/swift-collections", "1.3.0"..<"2.0.0"),
     .package(url: "https://github.com/swiftlang/swift-subprocess.git", "0.4.0"..<"2.0.0", traits: ["SubprocessFoundation"]),
 
     // Benchmarking
