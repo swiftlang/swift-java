@@ -47,11 +47,11 @@ struct JNIOptionalTests {
          * public func optionalSugar(_ arg: Int64?) -> Int32?
          * }
          */
-        public static OptionalInt optionalSugar(OptionalLong arg) {
+        public static java.util.OptionalInt optionalSugar(java.util.OptionalLong arg) {
           long result_combined$ = SwiftModule.$optionalSugar((byte) (arg.isPresent() ? 1 : 0), arg.orElse(0L));
           byte result_discriminator$ = (byte) (result_combined$ & 0xFF);
           int result_value$ = (int) (result_combined$ >> 32);
-          return result_discriminator$ == 1 ? OptionalInt.of(result_value$) : OptionalInt.empty();
+          return result_discriminator$ == 1 ? java.util.OptionalInt.of(result_value$) : java.util.OptionalInt.empty();
         }
         """,
         """
@@ -98,10 +98,10 @@ struct JNIOptionalTests {
          * public func optionalExplicit(_ arg: Optional<String>) -> Optional<String>
          * }
          */
-        public static Optional<String> optionalExplicit(Optional<String> arg) {
+        public static java.util.Optional<java.lang.String> optionalExplicit(java.util.Optional<java.lang.String> arg) {
           byte[] result$_discriminator$ = new byte[1];
           java.lang.String result$ = SwiftModule.$optionalExplicit((byte) (arg.isPresent() ? 1 : 0), arg.orElse(null), result$_discriminator$);
-          return (result$_discriminator$[0] == 1) ? Optional.of(result$) : Optional.empty();
+          return (result$_discriminator$[0] == 1) ? java.util.Optional.of(result$) : java.util.Optional.empty();
         }
         """,
         """
@@ -159,7 +159,7 @@ struct JNIOptionalTests {
         public static java.util.Optional<MyClass> optionalClass(java.util.Optional<MyClass> arg, SwiftArena swiftArena) {
           byte[] result$_discriminator$ = new byte[1];
           long result$ = SwiftModule.$optionalClass(arg.map(MyClass::$memoryAddress).orElse(0L), result$_discriminator$);
-          return (result$_discriminator$[0] == 1) ? Optional.of(MyClass.wrapMemoryAddressUnsafe(result$, swiftArena)) : Optional.empty();
+          return (result$_discriminator$[0] == 1) ? java.util.Optional.of(MyClass.wrapMemoryAddressUnsafe(result$, swiftArena)) : java.util.Optional.empty();
         }
         """,
         """

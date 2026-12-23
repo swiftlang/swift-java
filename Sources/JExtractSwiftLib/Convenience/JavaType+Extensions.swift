@@ -49,27 +49,12 @@ extension JavaType {
     }
   }
 
-  var optionalType: String? {
+  var optionalType: JavaType? {
     switch self {
-    case .boolean: "Optional<Boolean>"
-    case .byte: "Optional<Byte>"
-    case .char: "Optional<Character>"
-    case .short: "Optional<Short>"
-    case .int: "OptionalInt"
-    case .long: "OptionalLong"
-    case .float: "Optional<Float>"
-    case .double: "OptionalDouble"
-    case .javaLangString: "Optional<String>"
-    default: nil
-    }
-  }
-
-  var optionalWrapperType: String? {
-    switch self {
-    case .boolean, .byte, .char, .short, .float, .javaLangString: "Optional"
-    case .int: "OptionalInt"
-    case .long: "OptionalLong"
-    case .double: "OptionalDouble"
+    case .boolean, .byte, .char, .short, .float, .javaLangString: .optional(boxedType)
+    case .int: .class(package: "java.util", name: "OptionalInt")
+    case .long: .class(package: "java.util", name: "OptionalLong")
+    case .double: .class(package: "java.util", name: "OptionalDouble")
     default: nil
     }
   }

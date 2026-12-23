@@ -58,8 +58,8 @@ extension JNISwift2JavaGenerator {
       translated = nil
     }
 
-    if let candidate = translated, collidesWithThrowableMember(candidate, of: decl) {
-      translated = nil
+    if let candidate = translated {
+      translated = resolveThrowableMember(candidate, of: decl)
     }
 
     translatedDecls[decl] = translated
@@ -94,27 +94,45 @@ extension JNISwift2JavaGenerator {
 
   /// Whether `translated`, a member of an error type, would clash with a `java.lang.Throwable` method
   /// on the generated exception class, in which case it is skipped with a warning.
-  private func collidesWithThrowableMember(_ translated: TranslatedFunctionDecl, of decl: ExtractedFunc) -> Bool {
+  private func resolveThrowableMember(_ translated: TranslatedFunctionDecl, of decl: ExtractedFunc) -> TranslatedFunctionDecl? {
     guard let parent = decl.parentType?.asNominalTypeDeclaration,
       self.swiftErrorTypes.contains(parent.identity),
       translated.translatedFunctionSignature.parameters.isEmpty,
       Self.throwableMemberNames.contains(translated.name)
     else {
-      return false
+      return translated
     }
 
-    // `getMessage()`/`getLocalizedMessage()` returning a String naturally override the Throwable ones.
-    let isStringOverride =
-      ["getMessage", "getLocalizedMessage"].contains(translated.name)
-      && translated.translatedFunctionSignature.result.javaType == .javaLangString
-    if isStringOverride {
-      return false
+    let resultJavaType = translated.translatedFunctionSignature.result.javaType
+    if ["getMessage", "getLocalizedMessage"].contains(translated.name)
+      && [.javaLangString, .optional(.javaLangString)].contains(resultJavaType)
+      && !translated.isStatic
+      && !translated.isThrowing
+    {
+      var translated = translated
+      // Rewrite `Optional<String>` to a nullable `String` to match Throwable's method signature.
+      if resultJavaType == .optional(.javaLangString) {
+        translated.translatedFunctionSignature.result = TranslatedResult(
+          javaType: .javaLangString,
+          nativeJavaType: .javaLangString,
+          outParameters: [],
+          conversion: .placeholder
+        )
+        translated.nativeFunctionSignature.result = NativeResult(
+          javaType: .javaLangString,
+          conversion: .getJNIValue(.optionalChain(.placeholder)),
+          outParameters: []
+        )
+      }
+
+      translated.translatedFunctionSignature.result.annotations.append(JavaAnnotation(className: "Override"))
+      return translated
     }
 
     self.logger.warning(
       "Skipping '\(parent.qualifiedName).\(translated.name)': it collides with 'java.lang.Throwable.\(translated.name)()' on the generated exception class."
     )
-    return true
+    return nil
   }
 
   func translatedEnumCase(
@@ -931,7 +949,7 @@ extension JNISwift2JavaGenerator {
             return TranslatedParameter(
               parameter: JavaParameter(
                 name: parameterName,
-                type: JavaType(className: translatedClass),
+                type: translatedClass,
                 annotations: parameterAnnotations,
               ),
               conversion: .commaSeparated([
@@ -1183,7 +1201,7 @@ extension JNISwift2JavaGenerator {
               let javaType = JNIJavaTypeTranslator.translate(knownType: wrappedKnownKind, config: self.config),
               let optionalType = javaType.optionalType
             {
-              return .class(package: nil, name: optionalType)
+              return optionalType
             }
 
             let wrappedType = try translateGenericTypeParameter(
@@ -1406,7 +1424,7 @@ extension JNISwift2JavaGenerator {
           if let javaType = JNIJavaTypeTranslator.translate(knownType: knownType, config: self.config),
             javaType.implementsJavaValue
           {
-            guard let returnType = javaType.optionalType, let optionalClass = javaType.optionalWrapperType else {
+            guard let returnType = javaType.optionalType, let optionalClass = returnType.fullyQualifiedClassName else {
               break
             }
 
@@ -1414,7 +1432,7 @@ extension JNISwift2JavaGenerator {
             // so the return JNI value will be (value, discriminator)
             if let nextIntergralTypeWithSpaceForByte = javaType.nextIntergralTypeWithSpaceForByte {
               return TranslatedResult(
-                javaType: .class(package: nil, name: returnType),
+                javaType: returnType,
                 nativeJavaType: nextIntergralTypeWithSpaceForByte.javaType,
                 annotations: parameterAnnotations,
                 outParameters: [],
@@ -1431,7 +1449,7 @@ extension JNISwift2JavaGenerator {
               // Otherwise, we return the result as normal, but
               // use an indirect return for the discriminator.
               return TranslatedResult(
-                javaType: .class(package: nil, name: returnType),
+                javaType: returnType,
                 nativeJavaType: javaType,
                 annotations: parameterAnnotations,
                 outParameters: [
@@ -1503,7 +1521,7 @@ extension JNISwift2JavaGenerator {
         ] + wrappedValueResult.outParameters,
         conversion: .toOptionalFromIndirectReturn(
           discriminatorName: .constant(discriminatorName),
-          optionalClass: "Optional",
+          optionalClass: "java.util.Optional",
           nativeResultJavaType: wrappedValueResult.nativeJavaType,
           toValue: wrappedValueResult.conversion,
           resultName: resultName

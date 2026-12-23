@@ -16,3 +16,16 @@ public enum MySwiftError: Error {
   case swiftError
   case invalidInput(reason: String)
 }
+
+public struct ServerError: Error {
+  public var message: String?
+  public var localizedMessage: String? { message?.uppercased() }
+
+  public init(message: String?) {
+    self.message = message
+  }
+}
+
+public func throwServerError() throws {
+  throw ServerError(message: "Not available")
+}
