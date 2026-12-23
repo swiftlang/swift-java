@@ -44,3 +44,15 @@ public enum ComplexAssociatedValues {
   case optionalTypealiasedGeneric(id: MyIntID?)
   case array([String])
 }
+
+public enum EnumWithClosurePayload {
+  case all
+  case custom((Int64) -> Bool)
+
+  public func matches(_ value: Int64) -> Bool {
+    switch self {
+    case .all: true
+    case .custom(let predicate): predicate(value)
+    }
+  }
+}

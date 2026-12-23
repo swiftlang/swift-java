@@ -33,6 +33,17 @@ public class EnumTest {
     }
 
     @Test
+    void enumWithClosurePayload() {
+        try (var arena = SwiftArena.ofConfined()) {
+            var even = EnumWithClosurePayload.custom(value -> value % 2 == 0, arena);
+            assertTrue(even.matches(4));
+            assertFalse(even.matches(3));
+            assertInstanceOf(EnumWithClosurePayload.CustomCase.class, even.getCase());
+            assertTrue(EnumWithClosurePayload.all(arena).matches(3));
+        }
+    }
+
+    @Test
     void enumWithBacktick() {
         try (var arena = SwiftArena.ofConfined()) {
             EnumWithBacktick e = EnumWithBacktick.default_(arena);
