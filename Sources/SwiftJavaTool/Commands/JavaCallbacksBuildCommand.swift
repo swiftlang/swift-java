@@ -311,8 +311,8 @@ private func runSubprocess(
     .path(FilePath(executable)),
     arguments: .init(arguments),
     environment: environment,
-    output: FileDescriptorOutput.standardOutput,
-    error: FileDescriptorOutput.standardError,
+    output: .fileDescriptor(.standardOutput, closeAfterSpawningProcess: false),
+    error: .fileDescriptor(.standardError, closeAfterSpawningProcess: false),
   )
   guard result.terminationStatus.isSuccess else {
     throw JavaCallbacksBuildError(
