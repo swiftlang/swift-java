@@ -53,8 +53,8 @@ package class JNISwift2JavaGenerator: Swift2JavaGenerator {
   var translatedDecls: [ExtractedFunc: TranslatedFunctionDecl] = [:]
   var translatedEnumCases: [ExtractedEnumCase: TranslatedEnumCase] = [:]
 
-  /// Actor-isolated setters already reported as skipped, so each is warned about only once.
-  var skippedActorIsolatedSetters: Set<ExtractedFunc> = []
+  /// Async declarations already reported as skipped, so each is warned about only once.
+  var skippedAsyncDecls: Set<ExtractedFunc> = []
 
   /// Module-qualified identities of extracted types that are surfaced to Java as `SwiftError` exceptions.
   lazy var swiftErrorTypes: Set<SwiftNominalIdentity> = Set(

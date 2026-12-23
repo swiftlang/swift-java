@@ -239,6 +239,9 @@ There are two modes of extracting them, configurable using the `asyncFuncMode` s
 - **`completableFuture` (default)**: `async` functions return `java.util.concurrent.CompletableFuture`
 - **`legacyFuture`**: for platforms (e.g. Android 23 and below) where `CompletableFuture` is not available, `async` functions return `java.util.concurrent.Future`
 
+Async methods that mutate a value-type receiver, take `inout` arguments or borrow
+raw buffers cannot safely outlive the call. The JNI generator skips these declarations.
+
 @TabNavigator {
    @Tab("Swift") {
       @Snippet(path: "Snippets/AsyncSwift.swift", slice: "asyncDefinition")
