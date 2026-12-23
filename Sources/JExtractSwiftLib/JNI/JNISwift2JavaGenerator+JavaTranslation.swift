@@ -18,6 +18,45 @@ import SwiftJavaConfigurationShared
 import SwiftJavaJNICore
 import SwiftSyntax
 
+extension ExtractedFunc {
+  var isAsyncDowncall: Bool {
+    isAsync || isIsolated || isImplicitlyAsync
+  }
+
+  fileprivate var requiresWriteback: Bool {
+    if case .instance(.inout, _) = functionSignature.selfParameter { return true }
+    if functionSignature.parameters.contains(where: \.isInout) { return true }
+
+    // SwiftExtract currently describes even a mutating getter's self as by-value.
+    let block: AccessorBlockSyntax?
+    switch apiKind {
+    case .getter:
+      block = swiftDecl.as(VariableDeclSyntax.self)?.bindings.first { $0.pattern.trimmedDescription == name }?.accessorBlock
+    case .subscriptGetter:
+      block = swiftDecl.as(SubscriptDeclSyntax.self)?.accessorBlock
+    default:
+      return false
+    }
+    guard case .accessors(let accessors) = block?.accessors else { return false }
+    return accessors.contains {
+      $0.accessorSpecifier.tokenKind == .keyword(.get) && $0.modifier?.name.tokenKind == .keyword(.mutating)
+    }
+  }
+}
+
+extension SwiftType {
+  /// JNI releases borrowed byte array elements when the downcall returns.
+  fileprivate var borrowsBuffer: Bool {
+    if case .tuple(let elements) = self {
+      return elements.contains { $0.type.borrowsBuffer }
+    }
+    switch asNominalType?.asKnownType {
+    case .unsafeRawBufferPointer, .unsafeMutableRawBufferPointer: return true
+    default: return false
+    }
+  }
+}
+
 extension JNISwift2JavaGenerator {
   enum ArenaParameterName {
     static let caller = "swiftArena"
@@ -46,7 +85,7 @@ extension JNISwift2JavaGenerator {
       return cached
     }
 
-    if isActorIsolatedSetter(decl) {
+    if shouldSkipAsyncDecl(decl) {
       return nil
     }
 
@@ -66,23 +105,24 @@ extension JNISwift2JavaGenerator {
     return translated
   }
 
-  /// Whether `decl` is a setter that can only run on an actor's executor, in which case it is skipped with a warning.
-  ///
-  /// Swift does not allow mutating actor-isolated state from outside the actor, not even with `await`,
-  /// and there are no async setters, so no thunk can be generated for it. The getter is still exported (as an async accessor).
-  private func isActorIsolatedSetter(_ decl: ExtractedFunc) -> Bool {
-    guard decl.apiKind == .setter || decl.apiKind == .subscriptSetter,
-      decl.functionSignature.isAsync || decl.functionSignature.isIsolated
-        || decl.functionSignature.isImplicitlyAsync
-    else {
+  /// Check both downcalls and protocol requirements before lowering any arguments.
+  func shouldSkipAsyncDecl(_ decl: ExtractedFunc) -> Bool {
+    guard decl.isAsyncDowncall else { return false }
+    if skippedAsyncDecls.contains(decl) { return true }
+
+    let reason: String
+    if decl.apiKind == .setter || decl.apiKind == .subscriptSetter {
+      reason = "actor-isolated state cannot be mutated from outside the actor. Expose an isolated method that performs the mutation instead."
+    } else if decl.requiresWriteback {
+      reason = "an async task cannot write back to a closed Swift arena."
+    } else if decl.functionSignature.parameters.contains(where: { $0.type.borrowsBuffer }) {
+      reason = "a borrowed JNI buffer cannot outlive the call."
+    } else {
       return false
     }
 
-    if skippedActorIsolatedSetters.insert(decl).inserted {
-      self.logger.warning(
-        "Skipping setter for '\(decl.swiftDecl.qualifiedNameForDebug)': actor-isolated state cannot be mutated from outside the actor. Expose an isolated method that performs the mutation instead."
-      )
-    }
+    skippedAsyncDecls.insert(decl)
+    logger.warning("Skipping '\(decl.swiftDecl.qualifiedNameForDebug)': \(reason)")
     return true
   }
 
@@ -240,7 +280,7 @@ extension JNISwift2JavaGenerator {
       let javaName = javaIdentifiers.makeJavaMethodName(decl)
 
       // Swift -> Java
-      let isAsync = decl.isAsync || decl.isIsolated || decl.isImplicitlyAsync
+      let isAsync = decl.isAsyncDowncall
       var signatureTranslation = self
       if isAsync && config.effectiveAsyncFuncMode == .completableFuture {
         signatureTranslation.resultArenaName = ArenaParameterName.asyncResult
