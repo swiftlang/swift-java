@@ -213,7 +213,7 @@ final class ByteArrayTests {
       expectedChunks: [
         """
         public static void acceptArray(@Unsigned byte[] array) {
-          SwiftModule.$acceptArray(java.util.Objects.requireNonNull(array, "array must not be null"));
+          SwiftModule.$acceptArray(Objects.requireNonNull(array, "array must not be null"));
         }
         """,
         "private static native void $acceptArray(byte[] array);",

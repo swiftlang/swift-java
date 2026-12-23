@@ -66,7 +66,7 @@ struct JNIDictionaryTest {
       expectedChunks: [
         """
         public static void f(org.swift.swiftkit.core.collections.SwiftDictionaryMap<java.lang.String, java.lang.Long> dict) {
-          SwiftModule.$f(java.util.Objects.requireNonNull(dict, "dict must not be null").$memoryAddress());
+          SwiftModule.$f(Objects.requireNonNull(dict, "dict must not be null").$memoryAddress());
         }
         """,
         """
@@ -104,7 +104,7 @@ struct JNIDictionaryTest {
       expectedChunks: [
         """
         public static org.swift.swiftkit.core.collections.SwiftDictionaryMap<java.lang.String, java.lang.Long> f(org.swift.swiftkit.core.collections.SwiftDictionaryMap<java.lang.String, java.lang.Long> dict, SwiftArena swiftArena) {
-          return org.swift.swiftkit.core.collections.SwiftDictionaryMap.<java.lang.String, java.lang.Long>wrapMemoryAddressUnsafe(SwiftModule.$f(java.util.Objects.requireNonNull(dict, "dict must not be null").$memoryAddress()), swiftArena);
+          return org.swift.swiftkit.core.collections.SwiftDictionaryMap.<java.lang.String, java.lang.Long>wrapMemoryAddressUnsafe(SwiftModule.$f(Objects.requireNonNull(dict, "dict must not be null").$memoryAddress()), swiftArena);
         }
         """,
         """
@@ -142,7 +142,7 @@ struct JNIDictionaryTest {
       expectedChunks: [
         """
         public static org.swift.swiftkit.core.collections.SwiftDictionaryMap<java.lang.String, java.lang.Long> f(org.swift.swiftkit.core.collections.SwiftDictionaryMap<java.lang.String, java.lang.Long> dict, SwiftArena swiftArena) {
-          return org.swift.swiftkit.core.collections.SwiftDictionaryMap.<java.lang.String, java.lang.Long>wrapMemoryAddressUnsafe(SwiftModule.$f(java.util.Objects.requireNonNull(dict, "dict must not be null").$memoryAddress()), swiftArena);
+          return org.swift.swiftkit.core.collections.SwiftDictionaryMap.<java.lang.String, java.lang.Long>wrapMemoryAddressUnsafe(SwiftModule.$f(Objects.requireNonNull(dict, "dict must not be null").$memoryAddress()), swiftArena);
         }
         """,
         """
@@ -254,7 +254,7 @@ struct JNIDictionaryTest {
       expectedChunks: [
         """
         public static void f(org.swift.swiftkit.core.collections.SwiftDictionaryMap<java.lang.String, java.lang.Long> a, org.swift.swiftkit.core.collections.SwiftDictionaryMap<java.lang.String, java.lang.Boolean> b) {
-          SwiftModule.$f(java.util.Objects.requireNonNull(a, "a must not be null").$memoryAddress(), java.util.Objects.requireNonNull(b, "b must not be null").$memoryAddress());
+          SwiftModule.$f(Objects.requireNonNull(a, "a must not be null").$memoryAddress(), Objects.requireNonNull(b, "b must not be null").$memoryAddress());
         }
         """,
         """
@@ -295,7 +295,7 @@ struct JNIDictionaryTest {
       expectedChunks: [
         """
         public static org.swift.swiftkit.core.collections.SwiftDictionaryMap<java.lang.String, java.lang.Long> f(org.swift.swiftkit.core.collections.SwiftDictionaryMap<java.lang.String, java.lang.Long> dict, java.lang.String key, long value, SwiftArena swiftArena) {
-          return org.swift.swiftkit.core.collections.SwiftDictionaryMap.<java.lang.String, java.lang.Long>wrapMemoryAddressUnsafe(SwiftModule.$f(java.util.Objects.requireNonNull(dict, "dict must not be null").$memoryAddress(), key, value), swiftArena);
+          return org.swift.swiftkit.core.collections.SwiftDictionaryMap.<java.lang.String, java.lang.Long>wrapMemoryAddressUnsafe(SwiftModule.$f(Objects.requireNonNull(dict, "dict must not be null").$memoryAddress(), key, value), swiftArena);
         }
         """,
         """

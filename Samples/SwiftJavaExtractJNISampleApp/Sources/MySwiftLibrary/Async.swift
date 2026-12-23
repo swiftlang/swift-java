@@ -47,6 +47,10 @@ public final class AsyncArgumentProbe: Sendable {
   }
 }
 
+public func asyncPick(_ x: Int64, _ x$value: Int64) async -> Int64 {
+  x$value
+}
+
 public func asyncStoreCallback(_ pair: (() -> Void, MySwiftClass), in manager: CallbackManager) async -> Int64 {
   manager.setCallback(callback: pair.0)
   return pair.1.x

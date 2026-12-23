@@ -18,45 +18,6 @@ import SwiftJavaConfigurationShared
 import SwiftJavaJNICore
 import SwiftSyntax
 
-extension ExtractedFunc {
-  var isAsyncDowncall: Bool {
-    isAsync || isIsolated || isImplicitlyAsync
-  }
-
-  fileprivate var requiresWriteback: Bool {
-    if case .instance(.inout, _) = functionSignature.selfParameter { return true }
-    if functionSignature.parameters.contains(where: \.isInout) { return true }
-
-    // SwiftExtract currently describes even a mutating getter's self as by-value.
-    let block: AccessorBlockSyntax?
-    switch apiKind {
-    case .getter:
-      block = swiftDecl.as(VariableDeclSyntax.self)?.bindings.first { $0.pattern.trimmedDescription == name }?.accessorBlock
-    case .subscriptGetter:
-      block = swiftDecl.as(SubscriptDeclSyntax.self)?.accessorBlock
-    default:
-      return false
-    }
-    guard case .accessors(let accessors) = block?.accessors else { return false }
-    return accessors.contains {
-      $0.accessorSpecifier.tokenKind == .keyword(.get) && $0.modifier?.name.tokenKind == .keyword(.mutating)
-    }
-  }
-}
-
-extension SwiftType {
-  /// JNI releases borrowed byte array elements when the downcall returns.
-  fileprivate var borrowsBuffer: Bool {
-    if case .tuple(let elements) = self {
-      return elements.contains { $0.type.borrowsBuffer }
-    }
-    switch asNominalType?.asKnownType {
-    case .unsafeRawBufferPointer, .unsafeMutableRawBufferPointer: return true
-    default: return false
-    }
-  }
-}
-
 extension JNISwift2JavaGenerator {
   enum ArenaParameterName {
     static let caller = "swiftArena"
@@ -85,7 +46,7 @@ extension JNISwift2JavaGenerator {
       return cached
     }
 
-    if shouldSkipAsyncDecl(decl) {
+    if isActorIsolatedSetter(decl) {
       return nil
     }
 
@@ -105,24 +66,23 @@ extension JNISwift2JavaGenerator {
     return translated
   }
 
-  /// Check both downcalls and protocol requirements before lowering any arguments.
-  func shouldSkipAsyncDecl(_ decl: ExtractedFunc) -> Bool {
-    guard decl.isAsyncDowncall else { return false }
-    if skippedAsyncDecls.contains(decl) { return true }
-
-    let reason: String
-    if decl.apiKind == .setter || decl.apiKind == .subscriptSetter {
-      reason = "actor-isolated state cannot be mutated from outside the actor. Expose an isolated method that performs the mutation instead."
-    } else if decl.requiresWriteback {
-      reason = "an async task cannot write back to a closed Swift arena."
-    } else if decl.functionSignature.parameters.contains(where: { $0.type.borrowsBuffer }) {
-      reason = "a borrowed JNI buffer cannot outlive the call."
-    } else {
+  /// Whether `decl` is a setter that can only run on an actor's executor, in which case it is skipped with a warning.
+  ///
+  /// Swift does not allow mutating actor-isolated state from outside the actor, not even with `await`,
+  /// and there are no async setters, so no thunk can be generated for it. The getter is still exported (as an async accessor).
+  private func isActorIsolatedSetter(_ decl: ExtractedFunc) -> Bool {
+    guard decl.apiKind == .setter || decl.apiKind == .subscriptSetter,
+      decl.functionSignature.isAsync || decl.functionSignature.isIsolated
+        || decl.functionSignature.isImplicitlyAsync
+    else {
       return false
     }
 
-    skippedAsyncDecls.insert(decl)
-    logger.warning("Skipping '\(decl.swiftDecl.qualifiedNameForDebug)': \(reason)")
+    if skippedActorIsolatedSetters.insert(decl).inserted {
+      self.logger.warning(
+        "Skipping setter for '\(decl.swiftDecl.qualifiedNameForDebug)': actor-isolated state cannot be mutated from outside the actor. Expose an isolated method that performs the mutation instead."
+      )
+    }
     return true
   }
 
@@ -283,7 +243,7 @@ extension JNISwift2JavaGenerator {
       let javaName = javaIdentifiers.makeJavaMethodName(decl)
 
       // Swift -> Java
-      let isAsync = decl.isAsyncDowncall
+      let isAsync = decl.isAsync || decl.isIsolated || decl.isImplicitlyAsync
       var signatureTranslation = self
       signatureTranslation.isAsyncCall = isAsync
       var translatedFunctionSignature = try signatureTranslation.translate(
@@ -302,10 +262,12 @@ extension JNISwift2JavaGenerator {
       // Closures.
       var funcTypes: [TranslatedFunctionType] = []
       for (idx, param) in decl.functionSignature.parameters.enumerated() {
+        let parameterName = (param.parameterName ?? "_\(idx)").javaSafeIdentifier
+
         switch param.type {
         case .function(let funcTy):
           var translatedClosure = try translateFunctionType(
-            name: translatedFunctionSignature.parameters[idx].parameter.name,
+            name: parameterName,
             swiftType: funcTy,
             parentName: parentName,
           )
@@ -744,7 +706,7 @@ extension JNISwift2JavaGenerator {
         // Extract the element from the tuple using .$N field access
         let extraction = JavaNativeConversionStep.replacingPlaceholder(
           elementTranslated.conversion,
-          placeholder: "\(TranslatedParameter.wrapperName(parameterName)).$\(idx)",
+          placeholder: "\(parameterName).$\(idx)",
         )
         elementConversions.append(extraction)
         elementJavaTypes.append(elementTranslated.parameter.type.javaType)
@@ -807,7 +769,7 @@ extension JNISwift2JavaGenerator {
       )
 
       nativeFunctionSignature.asyncArguments = zip(translatedFunctionSignature.parameters, originalFunctionSignature.parameters).map {
-        AsyncArgument(name: $0.asyncValueName, type: $1.type)
+        AsyncArgument(name: "\($0.parameter.name)$value", type: $1.type)
       }
       nativeFunctionSignature.result.conversion = .asyncCompleteFuture(
         swiftFunctionResultType: originalFunctionSignature.result.type,
@@ -1958,20 +1920,6 @@ extension JNISwift2JavaGenerator {
   struct TranslatedParameter {
     let parameter: JavaParameter
     let conversion: JavaNativeConversionStep
-
-    // Keep java.util visible without renaming callback types or JNI parameters. A leading $
-    // would be invalid when wrap-java imports this method back into Swift.
-    static func wrapperName(_ name: String) -> String {
-      name == "java" || name.hasPrefix("java$") ? name + "$" : name
-    }
-
-    var wrapperParameter: JavaParameter {
-      var local = parameter
-      local.name = Self.wrapperName(parameter.name)
-      return local
-    }
-
-    var asyncValueName: String { "\(parameter.name)$value" }
   }
 
   /// Represent a Swift API result translated to Java.
@@ -2312,7 +2260,7 @@ extension JNISwift2JavaGenerator {
 
       case .requireNonNull(let inner, let message):
         let inner = inner.render(&printer, placeholder)
-        return #"java.util.Objects.requireNonNull(\#(inner), "\#(message)")"#
+        return #"Objects.requireNonNull(\#(inner), "\#(message)")"#
 
       case .tupleFromOutParams(let tupleClassName, let elements):
         var args: [String] = []

@@ -33,11 +33,6 @@ extension JNISwift2JavaGenerator {
         continue
       }
 
-      // A Java implementation must satisfy every requirement, including ones omitted from downcalls.
-      if type.methods.contains(where: shouldSkipAsyncDecl) {
-        continue
-      }
-
       do {
         let translator = JavaInterfaceProtocolWrapperGenerator()
         wrappers[type] = try translator.generate(for: type)
@@ -46,14 +41,6 @@ extension JNISwift2JavaGenerator {
       }
     }
 
-    // A refinement cannot supply the witnesses of an inherited protocol without its wrapper.
-    var previousCount: Int
-    repeat {
-      previousCount = wrappers.count
-      wrappers = wrappers.filter { type, _ in
-        analysis.inheritedProtocols(of: type).allSatisfy { wrappers[$0] != nil }
-      }
-    } while wrappers.count != previousCount
     return wrappers
   }
 

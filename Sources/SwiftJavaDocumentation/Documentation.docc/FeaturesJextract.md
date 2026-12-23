@@ -237,9 +237,6 @@ You can close the arena for the receiver and arguments once the Java call return
 Keep an arena used for the result open until you finish using the result.
 Sharing a class instance still requires the same synchronization as in Swift.
 
-Async methods that mutate a value-type receiver, take `inout` arguments or borrow
-raw buffers cannot safely outlive the call. The JNI generator skips these declarations.
-
 There are two modes of extracting them, configurable using the `asyncFuncMode` setting in `swift-java.config`, or using the equivalent `--async-func-mode` command line option:
 
 - **`completableFuture` (default)**: `async` functions return `java.util.concurrent.CompletableFuture`

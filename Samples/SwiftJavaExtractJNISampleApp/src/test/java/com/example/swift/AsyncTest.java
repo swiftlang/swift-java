@@ -86,6 +86,11 @@ public class AsyncTest {
     }
 
     @Test
+    void asyncArgumentDoesNotShadowLaterParameter() throws Exception {
+        assertEquals(42L, MySwiftLibrary.asyncPick(11, 42).get(5, TimeUnit.SECONDS));
+    }
+
+    @Test
     void asyncTupleCallbackSurvivesCompletion() throws Exception {
         try (var arena = SwiftArena.ofConfined()) {
             var manager = CallbackManager.init(arena);

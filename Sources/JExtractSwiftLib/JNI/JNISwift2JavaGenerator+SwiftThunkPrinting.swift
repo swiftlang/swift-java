@@ -24,8 +24,13 @@ import Foundation
 #endif
 
 extension JavaParameter {
-  // Only rename the local binding. The JNI name and the Swift argument label stay unchanged.
-  fileprivate var swiftThunkName: String { name == "withExtendedLifetime" ? "withExtendedLifetime$jni" : name }
+  // Keep the JNI name and Swift label. Reserve the symbols used by async
+  // thunks and the suffixes of their locals, including the alias itself.
+  fileprivate var swiftThunkName: String {
+    let reserved = name == "withExtendedLifetime" || name == "SwiftJava" || name == "task$body"
+    let suffixes = ["$value", "$holder", "$callback", "$jni"]
+    return reserved || suffixes.contains(where: name.hasSuffix) ? name + "$jni" : name
+  }
 
   fileprivate var swiftThunkParameter: String {
     let label = swiftThunkName == name ? "" : "\(name) "
