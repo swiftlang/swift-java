@@ -1777,12 +1777,16 @@ extension JNISwift2JavaGenerator {
 
       case .allocateSwiftValue(let inner, let name, let swiftType):
         let inner = inner.render(&printer, placeholder)
+        let valueName = "\(name)$value"
         let pointerName = "\(name)$"
         let bitsName = "\(name)Bits$"
+        // Evaluate before allocating so a throw cannot leak storage.
+        // Keep the result type explicit for overload resolution.
         printer.print(
           """
+          let \(valueName): \(swiftType) = \(inner)
           let \(pointerName) = UnsafeMutablePointer<\(swiftType)>.allocate(capacity: 1)
-          \(pointerName).initialize(to: \(inner))
+          \(pointerName).initialize(to: \(valueName))
           let \(bitsName) = Int64(Int(bitPattern: \(pointerName)))
           """
         )

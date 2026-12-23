@@ -278,6 +278,32 @@ struct JNIModuleTests {
     )
   }
 
+  @Test(arguments: ["Payload", "Box<Payload>"])
+  func throwingOverload_resolvesResultBeforeAllocation(resultType: String) throws {
+    try assertOutput(
+      input: """
+        public struct Payload {}
+        public struct Box<T> {}
+        public func makePayload() throws -> \(resultType)
+        internal func makePayload() throws -> Int
+        """,
+      .jni,
+      .swift,
+      detectChunkByInitialLines: 1,
+      expectedChunks: [
+        """
+        do {
+          let result$value: \(resultType) = try SwiftModule.makePayload()
+          let result$ = UnsafeMutablePointer<\(resultType)>.allocate(capacity: 1)
+          result$.initialize(to: result$value)
+          ...
+        } catch {
+          environment.throwSwiftErrorAsJava(error)
+        """
+      ]
+    )
+  }
+
   @Test
   func generatesModuleJavaClass_overrideStaticBlockLibraryLoading_empty() throws {
     let input = "public func helloWorld()"

@@ -158,7 +158,9 @@ In JNI mode the thrown exception depends on the Swift error, as described below.
 
 In JNI mode, extracted Swift types that conform to `Error` or `LocalizedError` are generated as Java classes
 extending `org.swift.swiftkit.core.SwiftError`, which is a `java.lang.Exception`.
-`getMessage()` returns the Swift `String(describing:)` of the error.
+By default, `getMessage()` returns the Swift `String(describing:)` of the error.
+An exported `message` or `localizedMessage` property of type `String` or `String?` overrides
+`getMessage()` or `getLocalizedMessage()`, respectively.
 
 When a Swift function throws such an error, Java receives that exact class.
 Errors whose type was not extracted (for example a non-public error type) are thrown as

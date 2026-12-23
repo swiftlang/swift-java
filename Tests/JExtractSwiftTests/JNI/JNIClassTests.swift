@@ -281,8 +281,9 @@ struct JNIClassTests {
         """
         @_cdecl("Java_com_example_swift_MyClass__00024init__JJ")
         public func Java_com_example_swift_MyClass__00024init__JJ(environment: JNIEnvironment!, thisClass: JNITypes.jclass, x: jlong, y: jlong) -> jlong {
+          let result$value: MyClass = MyClass.init(x: Int64(fromJNI: x, in: environment), y: Int64(fromJNI: y, in: environment))
           let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
-          result$.initialize(to: MyClass.init(x: Int64(fromJNI: x, in: environment), y: Int64(fromJNI: y, in: environment)))
+          result$.initialize(to: result$value)
           let resultBits$ = Int64(Int(bitPattern: result$))
           return resultBits$.getJNILocalRefValue(in: environment)
         }
@@ -290,8 +291,9 @@ struct JNIClassTests {
         """
         @_cdecl("Java_com_example_swift_MyClass__00024init__")
         public func Java_com_example_swift_MyClass__00024init__(environment: JNIEnvironment!, thisClass: JNITypes.jclass) -> jlong {
+          let result$value: MyClass = MyClass.init()
           let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
-          result$.initialize(to: MyClass.init())
+          result$.initialize(to: result$value)
           let resultBits$ = Int64(Int(bitPattern: result$))
           return resultBits$.getJNILocalRefValue(in: environment)
         }
@@ -391,8 +393,9 @@ struct JNIClassTests {
           guard let selfPointer$ else {
             fatalError("selfPointer memory address was null in call to \\(#function)!")
           }
+          let result$value: MyClass = selfPointer$.pointee.copy()
           let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
-          result$.initialize(to: selfPointer$.pointee.copy())
+          result$.initialize(to: result$value)
           let resultBits$ = Int64(Int(bitPattern: result$))
           return resultBits$.getJNILocalRefValue(in: environment)
         }

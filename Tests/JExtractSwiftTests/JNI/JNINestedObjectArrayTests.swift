@@ -189,8 +189,9 @@ struct JNINestedObjectArrayTests {
           }
           )).map( { (object2$) in
             return object2$.map( { (object1$) in
+              let object1$$value: Item = object1$
               let object1$$ = UnsafeMutablePointer<Item>.allocate(capacity: 1)
-              object1$$.initialize(to: object1$)
+              object1$$.initialize(to: object1$$value)
               let object1$Bits$ = Int64(Int(bitPattern: object1$$))
               return object1$Bits$
             }

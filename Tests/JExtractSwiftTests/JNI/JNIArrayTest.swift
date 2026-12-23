@@ -182,8 +182,9 @@ struct JNIArrayTest {
             return pointer$$.pointee
           }
           )).map( { (object$) in
+            let object$$value: MySwiftClass = object$
             let object$$ = UnsafeMutablePointer<MySwiftClass>.allocate(capacity: 1)
-            object$$.initialize(to: object$)
+            object$$.initialize(to: object$$value)
             let object$Bits$ = Int64(Int(bitPattern: object$$))
             return object$Bits$
           }

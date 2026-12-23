@@ -140,8 +140,9 @@ struct JNIOperatorsTests {
         @_cdecl("Java_com_example_swift_Number__00024plus__JJ")
         public func Java_com_example_swift_Number__00024plus__JJ(environment: JNIEnvironment!, thisClass: JNITypes.jclass, left: jlong, right: jlong) -> jlong {
           ...
+          let result$value: Number = (((left$.pointee) + (right$.pointee)))
           let result$ = UnsafeMutablePointer<Number>.allocate(capacity: 1)
-          result$.initialize(to: (((left$.pointee) + (right$.pointee)))
+          result$.initialize(to: result$value)
           let resultBits$ = Int64(Int(bitPattern: result$))
           return resultBits$.getJNILocalRefValue(in: environment)
         }
@@ -227,8 +228,9 @@ struct JNIOperatorsTests {
         @_cdecl("Java_com_example_swift_Number__00024minus__J")
         public func Java_com_example_swift_Number__00024minus__J(environment: JNIEnvironment!, thisClass: JNITypes.jclass, value: jlong) -> jlong {
           ...
+          let result$value: Number = ((-(value$.pointee)))
           let result$ = UnsafeMutablePointer<Number>.allocate(capacity: 1)
-          result$.initialize(to: ((-(value$.pointee))))
+          result$.initialize(to: result$value)
           ...
         }
         """
@@ -268,8 +270,9 @@ struct JNIOperatorsTests {
         @_cdecl("Java_com_example_swift_Number__00024plusPlus__J")
         public func Java_com_example_swift_Number__00024plusPlus__J(environment: JNIEnvironment!, thisClass: JNITypes.jclass, value: jlong) -> jlong {
           ...
+          let result$value: Number = (((value$.pointee)++))
           let result$ = UnsafeMutablePointer<Number>.allocate(capacity: 1)
-          result$.initialize(to: (((value$.pointee)++)))
+          result$.initialize(to: result$value)
           ...
         }
         """
@@ -289,7 +292,9 @@ struct JNIOperatorsTests {
         @_cdecl("Java_com_example_swift_Number__00024plusPlusPlus__J")
         public func Java_com_example_swift_Number__00024plusPlusPlus__J(environment: JNIEnvironment!, thisClass: JNITypes.jclass, value: jlong) -> jlong {
           ...
-            result$.initialize(to: (try ((value$.pointee)+++)))
+            let result$value: Number = (try ((value$.pointee)+++))
+            let result$ = UnsafeMutablePointer<Number>.allocate(capacity: 1)
+            result$.initialize(to: result$value)
           ...
         }
         """
@@ -327,7 +332,7 @@ struct JNIOperatorsTests {
         @_cdecl("Java_com_example_swift_Number__00024dotDotDotPrefix__J")
         public func Java_com_example_swift_Number__00024dotDotDotPrefix__J(environment: JNIEnvironment!, thisClass: JNITypes.jclass, value: jlong) -> jlong {
           ...
-          result$.initialize(to: ((...(value$.pointee))))
+          let result$value: Number = ((...(value$.pointee)))
           ...
         }
         """,
@@ -335,7 +340,7 @@ struct JNIOperatorsTests {
         @_cdecl("Java_com_example_swift_Number__00024dotDotDotPostfix__J")
         public func Java_com_example_swift_Number__00024dotDotDotPostfix__J(environment: JNIEnvironment!, thisClass: JNITypes.jclass, value: jlong) -> jlong {
           ...
-          result$.initialize(to: (((value$.pointee)...)))
+          let result$value: Number = (((value$.pointee)...))
           ...
         }
         """,
@@ -375,7 +380,7 @@ struct JNIOperatorsTests {
         @_cdecl("Java_com_example_swift_SwiftModule__00024bitwiseNot__J")
         public func Java_com_example_swift_SwiftModule__00024bitwiseNot__J(environment: JNIEnvironment!, thisClass: JNITypes.jclass, value: jlong) -> jlong {
           ...
-          result$.initialize(to: ((~(value$.pointee))))
+          let result$value: Number = ((~(value$.pointee)))
           ...
         }
         """
