@@ -44,6 +44,27 @@ struct JNIClassTests {
       }
     """
 
+  @Test("Wrapper aliases must not shadow the class used to call native methods or wrap results")
+  func wrapperParameterDoesNotHideClass() throws {
+    try assertOutput(
+      input: """
+        public final class java$ {
+          public func copy(_ java: Int64) -> java$ { self }
+        }
+        """,
+      .jni,
+      .java,
+      detectChunkByInitialLines: 1,
+      expectedChunks: [
+        """
+        public java$ copy(long java$$, SwiftArena swiftArena) {
+          return java$.wrapMemoryAddressUnsafe(java$.$copy(java$$, this.$memoryAddress()), swiftArena);
+        }
+        """
+      ]
+    )
+  }
+
   @Test
   func generatesJavaClass() throws {
     try assertOutput(

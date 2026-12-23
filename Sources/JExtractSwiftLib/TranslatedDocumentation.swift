@@ -41,6 +41,7 @@ enum TranslatedDocumentation {
   static func printDocumentation(
     importedFunc: ExtractedFunc,
     translatedDecl: JNISwift2JavaGenerator.TranslatedFunctionDecl,
+    parameterName: (String) -> String,
     config: Configuration,
     in printer: inout JavaPrinter
   ) {
@@ -55,13 +56,20 @@ enum TranslatedDocumentation {
       )
     }
 
-    printDocumentation(documentation, syntax: importedFunc.swiftDecl, config: config, in: &printer)
+    printDocumentation(
+      documentation,
+      syntax: importedFunc.swiftDecl,
+      config: config,
+      parameterName: parameterName,
+      in: &printer
+    )
   }
 
   private static func printDocumentation(
     _ parsedDocumentation: SwiftDocumentation?,
     syntax: some DeclSyntaxProtocol,
     config: Configuration,
+    parameterName: (String) -> String = { $0 },
     in printer: inout JavaPrinter
   ) {
     var groups = [String]()
@@ -89,7 +97,7 @@ enum TranslatedDocumentation {
     var annotationsGroup = [String]()
 
     for param in parsedDocumentation?.parameters ?? [] {
-      annotationsGroup.append("@param \(param.name) \(param.description)")
+      annotationsGroup.append("@param \(parameterName(param.name)) \(param.description)")
     }
 
     if let throwsDescription = parsedDocumentation?.throwsDescription {

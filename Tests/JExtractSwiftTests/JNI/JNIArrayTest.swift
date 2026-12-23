@@ -28,7 +28,7 @@ struct JNIArrayTest {
       expectedChunks: [
         """
         public static byte[] f(@Unsigned byte[] array) {
-          return SwiftModule.$f(Objects.requireNonNull(array, "array must not be null"));
+          return SwiftModule.$f(java.util.Objects.requireNonNull(array, "array must not be null"));
         }
         """,
         """
@@ -66,7 +66,7 @@ struct JNIArrayTest {
       expectedChunks: [
         """
         public static byte[] f(@Unsigned byte[] array) {
-          return SwiftModule.$f(Objects.requireNonNull(array, "array must not be null"));
+          return SwiftModule.$f(java.util.Objects.requireNonNull(array, "array must not be null"));
         }
         """,
         """
@@ -104,7 +104,7 @@ struct JNIArrayTest {
       expectedChunks: [
         """
         public static long[] f(long[] array) {
-          return SwiftModule.$f(Objects.requireNonNull(array, "array must not be null"));
+          return SwiftModule.$f(java.util.Objects.requireNonNull(array, "array must not be null"));
         }
         """,
         """
@@ -145,7 +145,7 @@ struct JNIArrayTest {
       expectedChunks: [
         """
         public static MySwiftClass[] f(MySwiftClass[] array, SwiftArena swiftArena) {
-          return Arrays.stream(SwiftModule.$f(Arrays.stream(Objects.requireNonNull(array, "array must not be null")).mapToLong(MySwiftClass::$memoryAddress).toArray())).mapToObj((pointer$0) -> {
+          return Arrays.stream(SwiftModule.$f(Arrays.stream(java.util.Objects.requireNonNull(array, "array must not be null")).mapToLong(MySwiftClass::$memoryAddress).toArray())).mapToObj((pointer$0) -> {
             return MySwiftClass.wrapMemoryAddressUnsafe(pointer$0, swiftArena);
           }
           ).toArray(MySwiftClass[]::new);
@@ -209,7 +209,7 @@ struct JNIArrayTest {
         """
         @Unsigned
         public static byte[][] f(@Unsigned byte[][] data) {
-          return SwiftModule.$f(Objects.requireNonNull(data, "data must not be null"));
+          return SwiftModule.$f(java.util.Objects.requireNonNull(data, "data must not be null"));
         }
         """,
         """
@@ -247,7 +247,7 @@ struct JNIArrayTest {
       expectedChunks: [
         """
         public static long[][] f(long[][] data) {
-          return SwiftModule.$f(Objects.requireNonNull(data, "data must not be null"));
+          return SwiftModule.$f(java.util.Objects.requireNonNull(data, "data must not be null"));
         }
         """,
         """
@@ -285,7 +285,7 @@ struct JNIArrayTest {
       expectedChunks: [
         """
         public static java.lang.String[][] f(java.lang.String[][] data) {
-          return SwiftModule.$f(Objects.requireNonNull(data, "data must not be null"));
+          return SwiftModule.$f(java.util.Objects.requireNonNull(data, "data must not be null"));
         }
         """,
         """

@@ -133,6 +133,28 @@ struct SwiftDocumentationParsingTests {
     )
   }
 
+  @Test("JNI parameter documentation follows Java wrapper aliases")
+  func wrapperParameterNames() throws {
+    try assertOutput(
+      input: """
+        /// Returns the sum.
+        /// - Parameter java: First value.
+        /// - Parameter java$: Second value.
+        public func sum(_ java: Int64, _ java$: Int64) -> Int64
+        """,
+      .jni,
+      .java,
+      expectedChunks: [
+        """
+         * @param java$ First value.
+         * @param java$$ Second value.
+         */
+        public static long sum(long java$, long java$$) {
+        """
+      ]
+    )
+  }
+
   @Test(
     "Multi-line parameter description continuation",
     arguments: [

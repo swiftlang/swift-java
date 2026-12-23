@@ -22,6 +22,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class ClosuresTest {
     @Test
+    void callbackInterfaceKeepsItsPublicName() {
+        MySwiftLibrary.namedCallback.java sum = (a, b, c) -> a + b + c;
+        assertEquals(42L, MySwiftLibrary.namedCallback(sum));
+    }
+
+    @Test
     void emptyClosure() {
         AtomicBoolean closureCalled = new AtomicBoolean(false);
         MySwiftLibrary.emptyClosure(() -> {

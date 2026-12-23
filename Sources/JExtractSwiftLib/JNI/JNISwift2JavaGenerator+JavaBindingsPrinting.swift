@@ -889,7 +889,12 @@ extension JNISwift2JavaGenerator {
 
     let translatedSignature = translatedDecl.translatedFunctionSignature
     let resultType = translatedSignature.result.javaType
-    var parameters = translatedDecl.translatedFunctionSignature.parameters.map { $0.parameter.renderParameter() }
+    let wrapperParameters = translatedSignature.parameters.map {
+      var local = $0.parameter
+      local.name = wrapperNames.parameter(local.name)
+      return local
+    }
+    var parameters = wrapperParameters.map { $0.renderParameter() }
     let throwsClause = translatedDecl.throwsClause()
 
     let generics = translatedDecl.translatedFunctionSignature.parameters.reduce(into: [(String, [JavaType])]()) {
@@ -925,6 +930,7 @@ extension JNISwift2JavaGenerator {
         TranslatedDocumentation.printDocumentation(
           importedFunc: importedFunc,
           translatedDecl: translatedDecl,
+          parameterName: wrapperNames.parameter,
           config: config,
           in: &printer,
         )
@@ -940,7 +946,7 @@ extension JNISwift2JavaGenerator {
         "\(annotationsStr)\(modifiers.joined(separator: " ")) \(resultType) \(translatedDecl.name)(\(parametersStr))\(throwsClause)"
       ) { printer in
         let globalArenaName = "SwiftMemoryManagement.DEFAULT_SWIFT_JAVA_AUTO_ARENA"
-        let arguments = translatedDecl.translatedFunctionSignature.parameters.map(\.parameter.name) + [globalArenaName]
+        let arguments = wrapperParameters.map(\.name) + [globalArenaName]
         let call = "\(translatedDecl.name)(\(arguments.joined(separator: .comma)))"
         if translatedDecl.translatedFunctionSignature.result.javaType.isVoid {
           printer.print("\(call);")
@@ -958,6 +964,7 @@ extension JNISwift2JavaGenerator {
       TranslatedDocumentation.printDocumentation(
         importedFunc: importedFunc,
         translatedDecl: translatedDecl,
+        parameterName: wrapperNames.parameter,
         config: config,
         in: &printer,
       )
@@ -1003,7 +1010,7 @@ extension JNISwift2JavaGenerator {
     // Regular parameters.
     var arguments = [String]()
     for parameter in translatedFunctionSignature.parameters {
-      let lowered = parameter.conversion.render(&printer, parameter.parameter.name)
+      let lowered = parameter.conversion.render(&printer, wrapperNames.parameter(parameter.parameter.name))
       arguments.append(lowered)
     }
 
