@@ -293,13 +293,13 @@ struct JNIModuleTests {
       expectedChunks: [
         """
         do {
-          let swiftResult$: \(resultType) = try SwiftModule.makePayload()
+          let result$value: \(resultType) = try SwiftModule.makePayload()
           let result$ = UnsafeMutablePointer<\(resultType)>.allocate(capacity: 1)
-          result$.initialize(to: swiftResult$)
+          result$.initialize(to: result$value)
           ...
         } catch {
           environment.throwSwiftErrorAsJava(error)
-        """,
+        """
       ]
     )
   }

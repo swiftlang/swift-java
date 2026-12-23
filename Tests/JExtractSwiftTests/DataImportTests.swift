@@ -646,10 +646,13 @@ final class DataImportTests {
       expectedChunks: [
         """
         public func Java_com_example_swift_SwiftModule__00024processData__Ljava_lang_Object_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, data: JNITypes.jobject?) -> jlong {
-        """,
+          ...
+          let result$value: MyResult = SwiftModule.processData(data: dataswiftObject$)
+          let result$ = UnsafeMutablePointer<MyResult>.allocate(capacity: 1)
+          result$.initialize(to: result$value)
+          ...
+        }
         """
-          result$.initialize(to: SwiftModule.processData(data: dataswiftObject$))
-        """,
       ]
     )
   }

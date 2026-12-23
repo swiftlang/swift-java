@@ -297,8 +297,6 @@ extension JNISwift2JavaGenerator {
           originalFunctionSignature: decl.functionSignature,
           mode: config.effectiveAsyncFuncMode,
         )
-      } else if decl.isThrowing {
-        nativeFunctionSignature.result.bindThrowingCallBeforeAllocation()
       }
 
       var thrownJavaType: JavaType?
