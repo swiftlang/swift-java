@@ -70,6 +70,7 @@ package class JNISwift2JavaGenerator: Swift2JavaGenerator {
   private(set) var existentialProtocolBoxes: [ExtractedNominalType] = []
 
   let javaIdentifiers: JavaIdentifierFactory
+  let wrapperNames: WrapperNames
 
   /// Because we need to write empty files for SwiftPM, keep track which files we didn't write yet,
   /// and write an empty file for those.
@@ -136,6 +137,7 @@ package class JNISwift2JavaGenerator: Swift2JavaGenerator {
     expandedAnalysis.expandVariadicOverloads(maxOverloads: config.effectiveMaxVariadicOverloads)
     self.analysis = expandedAnalysis
     self.javaIdentifiers = JavaIdentifierFactory(analysis: expandedAnalysis)
+    self.wrapperNames = WrapperNames(module: translator.swiftModuleName, analysis: expandedAnalysis)
 
     // Every extracted protocol that also gets a plain Java `interface`
     // generated for it is eligible to be boxed as an existential.

@@ -37,7 +37,7 @@ struct JNINestedObjectArrayTests {
       expectedChunks: [
         """
         public static Item[][] sections(Item[] items, SwiftArena swiftArena) {
-          return Arrays.stream(SwiftModule.$sections(Arrays.stream(Objects.requireNonNull(items, "items must not be null")).mapToLong(Item::$memoryAddress).toArray())).map((row$0) -> {
+          return Arrays.stream(SwiftModule.$sections(Arrays.stream(java.util.Objects.requireNonNull(items, "items must not be null")).mapToLong(Item::$memoryAddress).toArray())).map((row$0) -> {
             return Arrays.stream(row$0).mapToObj((pointer$1) -> {
               return Item.wrapMemoryAddressUnsafe(pointer$1, swiftArena);
             }
@@ -49,8 +49,8 @@ struct JNINestedObjectArrayTests {
         """,
         """
         public static long count(Item[][] sections) {
-          return SwiftModule.$count(Arrays.stream(Objects.requireNonNull(sections, "sections must not be null")).map((row$0) -> {
-            return Arrays.stream(Objects.requireNonNull(row$0, "sections must not be null")).mapToLong(Item::$memoryAddress).toArray();
+          return SwiftModule.$count(Arrays.stream(java.util.Objects.requireNonNull(sections, "sections must not be null")).map((row$0) -> {
+            return Arrays.stream(java.util.Objects.requireNonNull(row$0, "sections must not be null")).mapToLong(Item::$memoryAddress).toArray();
           }
           ).toArray(long[][]::new));
         }
@@ -75,9 +75,9 @@ struct JNINestedObjectArrayTests {
       expectedChunks: [
         """
         public static Item[][][] cube(Item[][][] cube, SwiftArena swiftArena) {
-          return Arrays.stream(SwiftModule.$cube(Arrays.stream(Objects.requireNonNull(cube, "cube must not be null")).map((row$0) -> {
-            return Arrays.stream(Objects.requireNonNull(row$0, "cube must not be null")).map((row$1) -> {
-              return Arrays.stream(Objects.requireNonNull(row$1, "cube must not be null")).mapToLong(Item::$memoryAddress).toArray();
+          return Arrays.stream(SwiftModule.$cube(Arrays.stream(java.util.Objects.requireNonNull(cube, "cube must not be null")).map((row$0) -> {
+            return Arrays.stream(java.util.Objects.requireNonNull(row$0, "cube must not be null")).map((row$1) -> {
+              return Arrays.stream(java.util.Objects.requireNonNull(row$1, "cube must not be null")).mapToLong(Item::$memoryAddress).toArray();
             }
             ).toArray(long[][]::new);
           }
@@ -151,8 +151,8 @@ struct JNINestedObjectArrayTests {
         """,
         """
         public static Item[][] grid(Item[][] row, SwiftArena swiftArena) {
-          return Arrays.stream(SwiftModule.$grid(Arrays.stream(Objects.requireNonNull(row, "row must not be null")).map((row$0) -> {
-            return Arrays.stream(Objects.requireNonNull(row$0, "row must not be null")).mapToLong(Item::$memoryAddress).toArray();
+          return Arrays.stream(SwiftModule.$grid(Arrays.stream(java.util.Objects.requireNonNull(row, "row must not be null")).map((row$0) -> {
+            return Arrays.stream(java.util.Objects.requireNonNull(row$0, "row must not be null")).mapToLong(Item::$memoryAddress).toArray();
           }
           ).toArray(long[][]::new))).map((row$0) -> {
             return Arrays.stream(row$0).mapToObj((pointer$1) -> {

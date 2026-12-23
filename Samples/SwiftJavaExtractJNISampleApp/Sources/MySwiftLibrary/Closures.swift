@@ -117,3 +117,7 @@ public func closureMultipleArguments(
   closure(input1, input2)
 }
 // snippet.end
+
+public func namedCallback(_ java: (Int64, Int64, Int64) -> Int64) -> Int64 {
+  java(10, 12, 20)
+}

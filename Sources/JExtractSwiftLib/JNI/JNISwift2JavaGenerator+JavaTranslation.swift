@@ -35,6 +35,7 @@ extension JNISwift2JavaGenerator {
       protocolWrappers: self.interfaceProtocolWrappers,
       logger: self.logger,
       errorTypes: self.swiftErrorTypes,
+      wrapperNames: wrapperNames,
       javaIdentifiers: self.javaIdentifiers
     )
   }
@@ -136,6 +137,7 @@ extension JNISwift2JavaGenerator {
         protocolWrappers: self.interfaceProtocolWrappers,
         logger: self.logger,
         errorTypes: self.swiftErrorTypes,
+        wrapperNames: wrapperNames,
         javaIdentifiers: self.javaIdentifiers,
       )
       translated = try translation.translate(enumCase: decl)
@@ -146,6 +148,26 @@ extension JNISwift2JavaGenerator {
 
     translatedEnumCases[decl] = translated
     return translated
+  }
+
+  // Keep java.util visible without changing JNI names or public callback types.
+  // Reserve a prefix unused by generated classes so aliases cannot hide them.
+  struct WrapperNames {
+    private let javaPrefix: String
+
+    init(module: String, analysis: AnalysisResult) {
+      let typeNames = analysis.extractedTypes.values.map(\.effectiveJavaTypeName.fullName)
+      var prefix = "java$"
+      while module.hasPrefix(prefix) || typeNames.contains(where: { $0.hasPrefix(prefix) }) {
+        prefix += "$"
+      }
+      javaPrefix = prefix
+    }
+
+    func parameter(_ name: String) -> String {
+      guard name == "java" || name.hasPrefix("java$") else { return name }
+      return javaPrefix + name.dropFirst("java".count)
+    }
   }
 
   struct JavaTranslation {
@@ -159,6 +181,7 @@ extension JNISwift2JavaGenerator {
     let logger: Logger
     /// Module-qualified identities of extracted types that are surfaced to Java as `SwiftError` exceptions.
     let errorTypes: Set<SwiftNominalIdentity>
+    let wrapperNames: WrapperNames
     let javaIdentifiers: JavaIdentifierFactory
     var resultArenaName = ArenaParameterName.caller
 
@@ -261,12 +284,10 @@ extension JNISwift2JavaGenerator {
       // Closures.
       var funcTypes: [TranslatedFunctionType] = []
       for (idx, param) in decl.functionSignature.parameters.enumerated() {
-        let parameterName = (param.parameterName ?? "_\(idx)").javaSafeIdentifier
-
         switch param.type {
         case .function(let funcTy):
           var translatedClosure = try translateFunctionType(
-            name: parameterName,
+            name: translatedFunctionSignature.parameters[idx].parameter.name,
             swiftType: funcTy,
             parentName: parentName,
           )
@@ -637,7 +658,7 @@ extension JNISwift2JavaGenerator {
           return try translateProtocolParameter(
             protocolType: concreteTy,
             parameterName: parameterName,
-            javaGenericName: generic.name,
+            javaGenericName: wrapperNames.parameter(generic.name),
             genericParameters: genericParameters,
             genericRequirements: genericRequirements,
           )
@@ -707,7 +728,7 @@ extension JNISwift2JavaGenerator {
         // Extract the element from the tuple using .$N field access
         let extraction = JavaNativeConversionStep.replacingPlaceholder(
           elementTranslated.conversion,
-          placeholder: "\(parameterName).$\(idx)",
+          placeholder: "\(wrapperNames.parameter(parameterName)).$\(idx)",
         )
         elementConversions.append(extraction)
         elementJavaTypes.append(elementTranslated.parameter.type.javaType)
@@ -2263,7 +2284,7 @@ extension JNISwift2JavaGenerator {
 
       case .requireNonNull(let inner, let message):
         let inner = inner.render(&printer, placeholder)
-        return #"Objects.requireNonNull(\#(inner), "\#(message)")"#
+        return #"java.util.Objects.requireNonNull(\#(inner), "\#(message)")"#
 
       case .tupleFromOutParams(let tupleClassName, let elements):
         var args: [String] = []
