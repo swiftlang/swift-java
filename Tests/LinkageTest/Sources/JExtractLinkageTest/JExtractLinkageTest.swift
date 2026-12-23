@@ -18,4 +18,13 @@ public final class JExtractLinkageTest {
   public func hello() -> String {
     "Hello from JExtractLinkageTest"
   }
+
+  // Only the public overload is exported, but the generated thunk sees both.
+  public func copy() throws -> JExtractLinkageTest {
+    JExtractLinkageTest()
+  }
+
+  internal func copy() throws -> String {
+    hello()
+  }
 }

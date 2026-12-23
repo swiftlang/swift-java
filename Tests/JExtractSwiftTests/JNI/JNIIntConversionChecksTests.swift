@@ -92,8 +92,9 @@ struct JNIIntConversionChecksTests {
         """,
         """
         #endif
+        let result$value: MyStruct = MyStruct.init(normalInt: Int(normalInt$indirect))
         let result$ = UnsafeMutablePointer<MyStruct>.allocate(capacity: 1)
-        result$.initialize(to: MyStruct.init(normalInt: Int(normalInt$indirect)))
+        result$.initialize(to: result$value)
         let resultBits$ = Int64(Int(bitPattern: result$))
         return resultBits$.getJNILocalRefValue(in: environment)
         """,
@@ -118,8 +119,9 @@ struct JNIIntConversionChecksTests {
         """,
         """
         #endif
+        let result$value: MyStruct = MyStruct.init(unsignedInt: UInt(unsignedInt$indirect))
         let result$ = UnsafeMutablePointer<MyStruct>.allocate(capacity: 1)
-        result$.initialize(to: MyStruct.init(unsignedInt: UInt(unsignedInt$indirect)))
+        result$.initialize(to: result$value)
         let resultBits$ = Int64(Int(bitPattern: result$))
         return resultBits$.getJNILocalRefValue(in: environment)
         """,
@@ -144,8 +146,9 @@ struct JNIIntConversionChecksTests {
         """,
         """
         #endif
+        let result$value: MyStruct = MyStruct.init(optionalInt: optionalInt_discriminator == 1 ? Int(optionalInt$indirect) : nil)
         let result$ = UnsafeMutablePointer<MyStruct>.allocate(capacity: 1)
-        result$.initialize(to: MyStruct.init(optionalInt: optionalInt_discriminator == 1 ? Int(optionalInt$indirect) : nil))
+        result$.initialize(to: result$value)
         let resultBits$ = Int64(Int(bitPattern: result$))
         return resultBits$.getJNILocalRefValue(in: environment)
         """,
@@ -170,8 +173,9 @@ struct JNIIntConversionChecksTests {
         """,
         """
         #endif
+        let result$value: MyStruct = MyStruct.init(optionalUInt: optionalUInt_discriminator == 1 ? UInt(optionalUInt$indirect) : nil)
         let result$ = UnsafeMutablePointer<MyStruct>.allocate(capacity: 1)
-        result$.initialize(to: MyStruct.init(optionalUInt: optionalUInt_discriminator == 1 ? UInt(optionalUInt$indirect) : nil))
+        result$.initialize(to: result$value)
         let resultBits$ = Int64(Int(bitPattern: result$))
         return resultBits$.getJNILocalRefValue(in: environment)
         """,
@@ -370,8 +374,9 @@ struct JNIIntConversionChecksTests {
         """,
         """
         #endif
+        let result$value: MyEnum = MyEnum.secondCase(UInt(arg0$indirect))
         let result$ = UnsafeMutablePointer<MyEnum>.allocate(capacity: 1)
-        result$.initialize(to: MyEnum.secondCase(UInt(arg0$indirect)))
+        result$.initialize(to: result$value)
         let resultBits$ = Int64(Int(bitPattern: result$))
         return resultBits$.getJNILocalRefValue(in: environment)
         """,

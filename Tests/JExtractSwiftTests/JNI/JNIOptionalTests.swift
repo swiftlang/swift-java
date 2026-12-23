@@ -185,8 +185,9 @@ struct JNIOptionalTests {
           let arg$ = UnsafeMutablePointer<MyClass>(bitPattern: argBits$)
           let result$: jlong
           if let innerResult$ = SwiftModule.optionalClass(arg$?.pointee) {
+            let resultWrapped$value: MyClass = innerResult$
             let resultWrapped$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
-            resultWrapped$.initialize(to: innerResult$)
+            resultWrapped$.initialize(to: resultWrapped$value)
             let resultWrappedBits$ = Int64(Int(bitPattern: resultWrapped$))
             result$ = resultWrappedBits$.getJNILocalRefValue(in: environment)
             var flag$ = Int8(1)

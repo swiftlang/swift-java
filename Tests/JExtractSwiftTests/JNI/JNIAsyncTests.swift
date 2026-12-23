@@ -341,8 +341,9 @@ struct JNIAsyncTests {
                 environment = try! JavaVirtualMachine.shared().environment()
                 if globalResultSink.isDone() { return }
                 try! environment.withLocalFrame {
+                  let result$value: MyClass = swiftResult$
                   let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
-                  result$.initialize(to: swiftResult$)
+                  result$.initialize(to: result$value)
                   let resultBits$ = Int64(Int(bitPattern: result$))
                   let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(resultBits$.getJNILocalRefValue(in: environment), in: environment)
                   globalResultSink.complete(Optional<SwiftJava.JavaObject>(fromJNI: boxedResult$, in: environment))
@@ -357,8 +358,9 @@ struct JNIAsyncTests {
               environment = try! JavaVirtualMachine.shared().environment()
               if globalResultSink.isDone() { return }
               try! environment.withLocalFrame {
+                let result$value: MyClass = swiftResult$
                 let result$ = UnsafeMutablePointer<MyClass>.allocate(capacity: 1)
-                result$.initialize(to: swiftResult$)
+                result$.initialize(to: result$value)
                 let resultBits$ = Int64(Int(bitPattern: result$))
                 let boxedResult$ = SwiftJavaRuntimeSupport._JNIBoxedConversions.box(resultBits$.getJNILocalRefValue(in: environment), in: environment)
                 globalResultSink.complete(Optional<SwiftJava.JavaObject>(fromJNI: boxedResult$, in: environment))

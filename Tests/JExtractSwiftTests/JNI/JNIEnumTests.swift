@@ -210,8 +210,9 @@ struct JNIEnumTests {
         """
         @_cdecl("Java_com_example_swift_MyEnum__00024first__")
         public func Java_com_example_swift_MyEnum__00024first__(environment: JNIEnvironment!, thisClass: JNITypes.jclass) -> jlong {
+          let result$value: MyEnum = MyEnum.first
           let result$ = UnsafeMutablePointer<MyEnum>.allocate(capacity: 1)
-          result$.initialize(to: MyEnum.first)
+          result$.initialize(to: result$value)
           let resultBits$ = Int64(Int(bitPattern: result$))
           return resultBits$.getJNILocalRefValue(in: environment)
         }
@@ -219,8 +220,9 @@ struct JNIEnumTests {
         """
         @_cdecl("Java_com_example_swift_MyEnum__00024second__Ljava_lang_String_2")
         public func Java_com_example_swift_MyEnum__00024second__Ljava_lang_String_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, arg0: JNITypes.jstring?) -> jlong {
+          let result$value: MyEnum = MyEnum.second(String(fromJNI: arg0, in: environment))
           let result$ = UnsafeMutablePointer<MyEnum>.allocate(capacity: 1)
-          result$.initialize(to: MyEnum.second(String(fromJNI: arg0, in: environment)))
+          result$.initialize(to: result$value)
           let resultBits$ = Int64(Int(bitPattern: result$))
           return resultBits$.getJNILocalRefValue(in: environment)
         }
@@ -234,8 +236,9 @@ struct JNIEnumTests {
           guard let arg2$ else {
             fatalError("arg2 memory address was null in call to \\(#function)!")
           }
+          let result$value: MyEnum = MyEnum.third(x: Int64(fromJNI: x, in: environment), y: Int32(fromJNI: y, in: environment), arg2$.pointee)
           let result$ = UnsafeMutablePointer<MyEnum>.allocate(capacity: 1)
-          result$.initialize(to: MyEnum.third(x: Int64(fromJNI: x, in: environment), y: Int32(fromJNI: y, in: environment), arg2$.pointee))
+          result$.initialize(to: result$value)
           let resultBits$ = Int64(Int(bitPattern: result$))
           return resultBits$.getJNILocalRefValue(in: environment)
         }

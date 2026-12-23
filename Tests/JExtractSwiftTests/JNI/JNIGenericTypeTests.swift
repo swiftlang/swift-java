@@ -164,8 +164,9 @@ struct JNIGenericTypeTests {
         """
         @_cdecl("Java_com_example_swift_SwiftModule__00024makeStringID__Ljava_lang_String_2Lorg_swift_swiftkit_core__1OutSwiftGenericInstance_2")
         public func Java_com_example_swift_SwiftModule__00024makeStringID__Ljava_lang_String_2Lorg_swift_swiftkit_core__1OutSwiftGenericInstance_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, value: JNITypes.jstring?, resultOut: JNITypes.jobject?) {
+          let result$value: MyID<String> = SwiftModule.makeStringID(String(fromJNI: value, in: environment))
           let result$ = UnsafeMutablePointer<MyID<String>>.allocate(capacity: 1)
-          result$.initialize(to: SwiftModule.makeStringID(String(fromJNI: value, in: environment)))
+          result$.initialize(to: result$value)
           let resultBits$ = Int64(Int(bitPattern: result$))
           do {
             environment.swiftInterface.SetLongField(environment, resultOut, _JNIMethodIDCache._OutSwiftGenericInstance.selfPointer, resultBits$.getJNIValue(in: environment))

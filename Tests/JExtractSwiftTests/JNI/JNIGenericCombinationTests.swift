@@ -81,8 +81,9 @@ struct JNIGenericCombinationTests {
           @_cdecl("Java_com_example_swift_SwiftModule__00024makeStringIDOptional__Ljava_lang_String_2_3BLorg_swift_swiftkit_core__1OutSwiftGenericInstance_2")
           public func Java_com_example_swift_SwiftModule__00024makeStringIDOptional__Ljava_lang_String_2_3BLorg_swift_swiftkit_core__1OutSwiftGenericInstance_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, value: JNITypes.jstring?, result_discriminator$: JNITypes.jbyteArray?, resultWrappedOut: JNITypes.jobject?) {
             if let innerResult$ = SwiftModule.makeStringIDOptional(String(fromJNI: value, in: environment)) {
+              let resultWrapped$value: MyID<String> = innerResult$
               let resultWrapped$ = UnsafeMutablePointer<MyID<String>>.allocate(capacity: 1)
-              resultWrapped$.initialize(to: innerResult$)
+              resultWrapped$.initialize(to: resultWrapped$value)
               let resultWrappedBits$ = Int64(Int(bitPattern: resultWrapped$))
               do {
                environment.swiftInterface.SetLongField(environment, resultWrappedOut, _JNIMethodIDCache._OutSwiftGenericInstance.selfPointer, resultWrappedBits$.getJNIValue(in: environment))
@@ -199,8 +200,9 @@ struct JNIGenericCombinationTests {
           @_cdecl("Java_com_example_swift_SwiftModule__00024makeIDs__Ljava_lang_String_2JLorg_swift_swiftkit_core__1OutSwiftGenericInstance_2Lorg_swift_swiftkit_core__1OutSwiftGenericInstance_2")
           public func Java_com_example_swift_SwiftModule__00024makeIDs__Ljava_lang_String_2JLorg_swift_swiftkit_core__1OutSwiftGenericInstance_2Lorg_swift_swiftkit_core__1OutSwiftGenericInstance_2(environment: JNIEnvironment!, thisClass: JNITypes.jclass, stringValue: JNITypes.jstring?, intValue: jlong, result_0$Out: JNITypes.jobject?, result_1$Out: JNITypes.jobject?) {
             let tupleResult$ = SwiftModule.makeIDs(String(fromJNI: stringValue, in: environment), Int64(fromJNI: intValue, in: environment))
+            let result_0$$value: MyID<String> = tupleResult$.0
             let result_0$$ = UnsafeMutablePointer<MyID<String>>.allocate(capacity: 1)
-            result_0$$.initialize(to: tupleResult$.0)
+            result_0$$.initialize(to: result_0$$value)
             let result_0$Bits$ = Int64(Int(bitPattern: result_0$$))
             do {
               environment.swiftInterface.SetLongField(environment, result_0$Out, _JNIMethodIDCache._OutSwiftGenericInstance.selfPointer, result_0$Bits$.getJNIValue(in: environment))
@@ -208,8 +210,9 @@ struct JNIGenericCombinationTests {
               let metadataPointerBits$ = Int64(Int(bitPattern: metadataPointer))
               environment.swiftInterface.SetLongField(environment, result_0$Out, _JNIMethodIDCache._OutSwiftGenericInstance.selfTypePointer, metadataPointerBits$.getJNIValue(in: environment))
             }
+            let result_1$$value: MyID<Int64> = tupleResult$.1
             let result_1$$ = UnsafeMutablePointer<MyID<Int64>>.allocate(capacity: 1)
-            result_1$$.initialize(to: tupleResult$.1)
+            result_1$$.initialize(to: result_1$$value)
             let result_1$Bits$ = Int64(Int(bitPattern: result_1$$))
             do {
               environment.swiftInterface.SetLongField(environment, result_1$Out, _JNIMethodIDCache._OutSwiftGenericInstance.selfPointer, result_1$Bits$.getJNIValue(in: environment))

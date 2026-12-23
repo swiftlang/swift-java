@@ -122,8 +122,9 @@ struct JNIStructTests {
         """
         @_cdecl("Java_com_example_swift_MyStruct__00024init__JJ")
         public func Java_com_example_swift_MyStruct__00024init__JJ(environment: JNIEnvironment!, thisClass: JNITypes.jclass, x: jlong, y: jlong) -> jlong {
+          let result$value: MyStruct = MyStruct.init(x: Int64(fromJNI: x, in: environment), y: Int64(fromJNI: y, in: environment))
           let result$ = UnsafeMutablePointer<MyStruct>.allocate(capacity: 1)
-          result$.initialize(to: MyStruct.init(x: Int64(fromJNI: x, in: environment), y: Int64(fromJNI: y, in: environment)))
+          result$.initialize(to: result$value)
           let resultBits$ = Int64(Int(bitPattern: result$))
           return resultBits$.getJNILocalRefValue(in: environment)
         }
