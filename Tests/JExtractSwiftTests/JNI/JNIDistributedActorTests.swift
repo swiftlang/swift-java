@@ -64,11 +64,11 @@ struct JNIDistributedActorTests {
         """
         @_cdecl("Java_com_example_swift_D__00024hi__JLorg_swift_swiftkit_core_SwiftAsyncResultSink_2")
         ...
-        task = Task.immediate {
+        let selfPointer$receiver = selfPointer$.pointee
         ...
         do {
         ...
-        try await selfPointer$.pointee.hi()
+        try await selfPointer$receiver.hi()
         """,
         """
         catch {

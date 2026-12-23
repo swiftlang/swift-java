@@ -178,7 +178,10 @@ extension JNISwift2JavaGenerator {
     /// Module-qualified identities of extracted types that are surfaced to Java as `SwiftError` exceptions.
     let errorTypes: Set<SwiftNominalIdentity>
     let javaIdentifiers: JavaIdentifierFactory
-    var resultArenaName = ArenaParameterName.caller
+    var isAsyncCall = false
+    var resultArenaName: String {
+      isAsyncCall && config.effectiveAsyncFuncMode == .completableFuture ? ArenaParameterName.asyncResult : ArenaParameterName.caller
+    }
 
     func translate(enumCase: ExtractedEnumCase) throws -> TranslatedEnumCase {
       let methodName = "" // TODO: Used for closures, replace with better name?
@@ -260,9 +263,7 @@ extension JNISwift2JavaGenerator {
       // Swift -> Java
       let isAsync = decl.isAsync || decl.isIsolated || decl.isImplicitlyAsync
       var signatureTranslation = self
-      if isAsync && config.effectiveAsyncFuncMode == .completableFuture {
-        signatureTranslation.resultArenaName = ArenaParameterName.asyncResult
-      }
+      signatureTranslation.isAsyncCall = isAsync
       var translatedFunctionSignature = try signatureTranslation.translate(
         functionSignature: decl.functionSignature,
         methodName: javaName,
@@ -334,9 +335,7 @@ extension JNISwift2JavaGenerator {
         isStatic: decl.isStatic || decl.isClass || !decl.hasParent || decl.isInitializer,
         isThrowing: decl.isThrowing,
         thrownJavaType: thrownJavaType,
-        isAsync: decl.isAsync,
-        isIsolated: decl.isIsolated,
-        isImplicitlyAsync: decl.functionSignature.isImplicitlyAsync,
+        isAsyncDowncall: isAsync,
         nativeFunctionName: "$\(javaName)",
         parentName: parentName,
         functionTypes: funcTypes,
@@ -787,6 +786,9 @@ extension JNISwift2JavaGenerator {
         conversion: conversion
       )
 
+      nativeFunctionSignature.asyncArguments = zip(translatedFunctionSignature.parameters, originalFunctionSignature.parameters).map {
+        AsyncArgument(name: "\($0.parameter.name)$value", type: $1.type)
+      }
       nativeFunctionSignature.result.conversion = .asyncCompleteFuture(
         swiftFunctionResultType: originalFunctionSignature.result.type,
         nativeFunctionSignature: nativeFunctionSignature,
@@ -825,7 +827,7 @@ extension JNISwift2JavaGenerator {
           type: interfacejavaType,
           annotations: parameterAnnotations,
         ),
-        conversion: .placeholder,
+        conversion: isAsyncCall ? .requireNonNull(.placeholder, message: "\(parameterName) must not be null") : .placeholder,
       )
     }
 
@@ -1882,11 +1884,7 @@ extension JNISwift2JavaGenerator {
     /// The Java exception type for functions with typed throws of an extracted error type, `nil` otherwise.
     var thrownJavaType: JavaType?
 
-    var isAsync: Bool
-
-    var isIsolated: Bool
-
-    var isImplicitlyAsync: Bool
+    var isAsyncDowncall: Bool
 
     /// The name of the native function
     var nativeFunctionName: String
@@ -1909,10 +1907,9 @@ extension JNISwift2JavaGenerator {
     }
 
     func throwsClause() -> String {
-      let isSyncThrowing = !(isAsync || isIsolated || isImplicitlyAsync)
-      let thrownException = (isSyncThrowing ? thrownJavaType?.fullyQualifiedClassName : nil) ?? "Exception"
+      let thrownException = (isAsyncDowncall ? nil : thrownJavaType?.fullyQualifiedClassName) ?? "Exception"
       guard !translatedFunctionSignature.exceptions.isEmpty else {
-        return isThrowing && isSyncThrowing ? " throws \(thrownException)" : ""
+        return isThrowing && !isAsyncDowncall ? " throws \(thrownException)" : ""
       }
 
       let signatureExceptions = translatedFunctionSignature.exceptions.compactMap(\.type.className).joined(
