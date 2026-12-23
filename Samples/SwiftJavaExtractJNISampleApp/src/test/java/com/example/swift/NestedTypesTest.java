@@ -35,6 +35,16 @@ public class NestedTypesTest {
     }
 
     @Test
+    void nestedStructAddressIsInvalidAfterArenaClose() {
+        final A.B.C value;
+        try (var arena = SwiftArena.ofConfined()) {
+            value = A.B.C.init(arena);
+            assertNotEquals(0L, value.$memoryAddress());
+        }
+        assertThrows(IllegalStateException.class, value::$memoryAddress);
+    }
+
+    @Test
     void testStructInEnum() {
         try (var arena = SwiftArena.ofConfined()) {
             var obj = NestedEnum.one(NestedEnum.OneStruct.init(arena), arena);

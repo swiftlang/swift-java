@@ -70,6 +70,7 @@ public final class SwiftErrorException extends SwiftError {
 
     @Override
     public long $memoryAddress() {
+        $ensureAlive();
         return this.selfPointer;
     }
 

@@ -41,6 +41,7 @@ public abstract class FFMSwiftInstance implements SwiftInstance {
      * The pointer to the instance in memory. I.e. the {@code self} of the Swift object or value.
      */
     public final MemorySegment $memorySegment() {
+        $ensureAlive();
         return this.memorySegment;
     }
 

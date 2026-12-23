@@ -252,6 +252,7 @@ extension JNISwift2JavaGenerator {
         private final SwiftInstanceCleanup $cleanup;
 
         public long $memoryAddress() {
+          $ensureAlive();
           return this.selfPointer;
         }
 
@@ -370,6 +371,7 @@ extension JNISwift2JavaGenerator {
         private final SwiftInstanceCleanup $cleanup;
 
         public long $memoryAddress() {
+          $ensureAlive();
           return this.selfPointer;
         }
 

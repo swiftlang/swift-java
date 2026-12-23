@@ -80,6 +80,7 @@ struct JNIClassTests {
         """,
         """
         public long $memoryAddress() {
+          $ensureAlive();
           return this.selfPointer;
         }
         """,

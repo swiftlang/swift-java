@@ -43,6 +43,7 @@ public abstract class FFMSwiftErrorInstance extends Exception implements SwiftIn
     }
 
     public final MemorySegment $memorySegment() {
+        $ensureAlive();
         return memorySegment;
     }
 

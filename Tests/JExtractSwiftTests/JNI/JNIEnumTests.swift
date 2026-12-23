@@ -76,6 +76,7 @@ struct JNIEnumTests {
         """,
         """
         public long $memoryAddress() {
+          $ensureAlive();
           return this.selfPointer;
         }
         """,
