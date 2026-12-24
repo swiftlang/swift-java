@@ -49,6 +49,10 @@ extension SwiftJava {
       swiftModule
     }
 
+    // JExtractSwiftPlugin supplies this default when it can identify a single dynamic library.
+    @Option(help: .hidden)
+    var swiftProduct: String?
+
     @Option(help: "The Java package the generated Java code should be emitted into.")
     var javaPackage: String? = nil
 
@@ -147,6 +151,7 @@ extension SwiftJava.JExtractCommand {
     configure(&config.javaPackage, overrideWith: self.javaPackage)
     configure(&config.mode, overrideWith: self.mode)
     config.swiftModule = self.effectiveSwiftModule
+    config.nativeLibraryName = config.nativeLibraryName ?? swiftProduct
     config.outputJavaDirectory = outputJava
     config.outputSwiftDirectory = outputSwift
 

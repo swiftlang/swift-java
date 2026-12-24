@@ -14,7 +14,8 @@ let package = Package(
   ],
   products: [
     .library(
-      name: "MySwiftLibrary",
+      // Exercise loading a library whose product and module names differ.
+      name: "my-swift-library",
       type: .dynamic,
       targets: ["MySwiftLibrary"]
     )

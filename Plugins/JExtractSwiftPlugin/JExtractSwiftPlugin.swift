@@ -81,6 +81,17 @@ struct JExtractSwiftBuildToolPlugin: SwiftJavaPluginProtocol, BuildToolPlugin {
       //       We'll have to make up some caching inside the tool so we don't re-parse files which have not changed etc.
     ]
 
+    // A target can belong to multiple products. Only infer a library name when it is unambiguous.
+    let dynamicLibraries = context.package.products.compactMap { product -> LibraryProduct? in
+      guard let library = product as? LibraryProduct, library.kind == .dynamic,
+        library.targets.contains(where: { $0.id == target.id })
+      else { return nil }
+      return library
+    }
+    if dynamicLibraries.count == 1, let library = dynamicLibraries.first {
+      arguments += ["--swift-product", library.name]
+    }
+
     if let staticBuildConfig = configuration?.staticBuildConfigurationFile {
       guard let resolvedURL = URL(string: staticBuildConfig, relativeTo: configFile) else {
         fatalError("Could not resolve 'staticBuildConfigurationFile' url: \(staticBuildConfig)")
