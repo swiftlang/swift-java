@@ -21,7 +21,8 @@ let package = Package(
       targets: ["MySwiftLibrary"]
     ),
     .library(
-      name: "MySwiftDependencyLibrary",
+      // Exercise target-specific lookup in a package with two dynamic libraries.
+      name: "my-swift-dependency",
       type: .dynamic,
       targets: ["MySwiftDependencyLibrary"]
     ),

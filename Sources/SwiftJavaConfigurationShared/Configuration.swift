@@ -54,9 +54,9 @@ public struct Configuration: Codable {
   public var swiftModule: String?
 
   /// The name of the native library to load at runtime via `System.loadLibrary()`.
-  /// Defaults to the Swift module name when not set. Use this when the dynamic
-  /// library product has a different name than the module being exported
-  /// (e.g. the module is `MyLibrary` but the dylib is `MyLibrarySwiftJava` or something else).
+  /// An explicit name takes precedence. Otherwise, `JExtractSwiftPlugin` uses the product
+  /// name when exactly one dynamic library product lists the target. In all other cases,
+  /// including standalone `jextract` invocations, the default is the Swift module name.
   public var nativeLibraryName: String?
 
   /// When non-nil, overrides the library loading statements emitted in the
