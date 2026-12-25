@@ -67,7 +67,7 @@ package class JNISwift2JavaGenerator: Swift2JavaGenerator {
   var emittedProtocolParameterWrappers: Set<String> = []
 
   /// Protocols that should be boxed to support returning them as `any P / some P`
-  private(set) var existentialProtocolBoxes: [ExtractedNominalType] = []
+  let existentialProtocolBoxes: [ExtractedNominalType]
 
   let javaIdentifiers: JavaIdentifierFactory
 
