@@ -155,6 +155,10 @@ extension JNISwift2JavaGenerator {
         printFunctionDowncallMethods(&printer, decl)
         printer.println()
       }
+
+      for method in protocolDefaults.methods.values.joined() {
+        printNativeFunction(&printer, method, isPrivate: false)
+      }
     }
     return filename
   }
@@ -194,12 +198,9 @@ extension JNISwift2JavaGenerator {
         self.logger.debug("Skipping static method '\(initializer.name)'")
       }
 
-      // Use the same requirement predicate as the existential box
-      // (`supportedProtocolRequirements(of:)`) so the interface never
-      // declares a requirement (e.g. a property setter) that the box
-      // doesn't implement.
-      for requirement in self.supportedProtocolRequirements(of: decl) {
-        printFunctionDowncallMethods(&printer, requirement, skipMethodBody: true)
+      for requirement in supportedProtocolRequirements(of: decl) {
+        let target = protocolDefaults.methods[decl]?.first { $0.original === requirement }
+        printFunctionDowncallMethods(&printer, requirement, protocolDefaultFunc: target)
         printer.println()
       }
     }
@@ -293,7 +294,7 @@ extension JNISwift2JavaGenerator {
     printer.printSeparator(method.displayName)
     // We pass importedFunc as nil because we are not printing based on the protocol
     // but rather as the concrete box class.
-    printJavaBindingWrapperMethod(&printer, translated, importedFunc: nil, skipMethodBody: false)
+    printJavaBindingWrapperMethod(&printer, translated)
   }
 
   private func printConcreteType(_ printer: inout JavaPrinter, _ decl: ExtractedNominalType) {
@@ -747,7 +748,7 @@ extension JNISwift2JavaGenerator {
           ]
         )
         getAsCaseFunction.translatedFunctionSignature.result.javaType = resultType
-        printJavaBindingWrapperMethod(&printer, getAsCaseFunction, skipMethodBody: false)
+        printJavaBindingWrapperMethod(&printer, getAsCaseFunction)
       } else {
         let getAsCaseName = "getAs\(translatedCase.name)"
         printer.print(
@@ -769,9 +770,9 @@ extension JNISwift2JavaGenerator {
   private func printFunctionDowncallMethods(
     _ printer: inout JavaPrinter,
     _ decl: ExtractedFunc,
-    skipMethodBody: Bool = false,
+    protocolDefaultFunc: TranslatedFunctionDecl? = nil,
   ) {
-    guard translatedDecl(for: decl) != nil else {
+    guard let translated = translatedDecl(for: decl) else {
       // Failed to translate. Skip.
       return
     }
@@ -780,7 +781,7 @@ extension JNISwift2JavaGenerator {
 
     printJavaBindingWrapperHelperClass(&printer, decl)
 
-    printJavaBindingWrapperMethod(&printer, decl, skipMethodBody: skipMethodBody)
+    printJavaBindingWrapperMethod(&printer, translated, importedFunc: decl, protocolDefaultFunc: protocolDefaultFunc)
 
     // Print any additional types we may need to emit, e.g. named tuples are emitted as static classes
     // right next to the func that is using them.
@@ -867,20 +868,9 @@ extension JNISwift2JavaGenerator {
 
   private func printJavaBindingWrapperMethod(
     _ printer: inout JavaPrinter,
-    _ decl: ExtractedFunc,
-    skipMethodBody: Bool,
-  ) {
-    guard let translatedDecl = translatedDecl(for: decl) else {
-      fatalError("Decl was not translated, \(decl)")
-    }
-    printJavaBindingWrapperMethod(&printer, translatedDecl, importedFunc: decl, skipMethodBody: skipMethodBody)
-  }
-
-  private func printJavaBindingWrapperMethod(
-    _ printer: inout JavaPrinter,
     _ translatedDecl: TranslatedFunctionDecl,
     importedFunc: ExtractedFunc? = nil,
-    skipMethodBody: Bool,
+    protocolDefaultFunc: TranslatedFunctionDecl? = nil,
   ) {
     var modifiers = ["public"]
     if translatedDecl.isStatic {
@@ -962,20 +952,29 @@ extension JNISwift2JavaGenerator {
         in: &printer,
       )
     }
+    if protocolDefaultFunc != nil {
+      modifiers.insert("default", at: 1)
+    }
     let signature =
       "\(annotationsStr)\(modifiers.joined(separator: " ")) \(resultType) \(translatedDecl.name)(\(parameters.joined(separator: .comma)))\(throwsClause)"
-    if skipMethodBody {
-      printer.print("\(signature);")
+
+    if isParentProtocol {
+      if let protocolDefaultFunc {
+        printer.printBraceBlock(signature) { printer in
+          printDowncall(&printer, protocolDefaultFunc)
+        }
+      } else {
+        printer.print("\(signature);")
+      }
     } else {
       printer.printBraceBlock(signature) { printer in
         printDowncall(&printer, translatedDecl)
       }
-
       printNativeFunction(&printer, translatedDecl)
     }
   }
 
-  private func printNativeFunction(_ printer: inout JavaPrinter, _ translatedDecl: TranslatedFunctionDecl) {
+  private func printNativeFunction(_ printer: inout JavaPrinter, _ translatedDecl: TranslatedFunctionDecl, isPrivate: Bool = true) {
     let nativeSignature = translatedDecl.nativeFunctionSignature
     let resultType = nativeSignature.result.javaType
     var parameters = nativeSignature.parameters.flatMap(\.parameters)
@@ -991,7 +990,8 @@ extension JNISwift2JavaGenerator {
       "\(javaParameter.type) \(javaParameter.name)"
     }.joined(separator: .comma)
 
-    printer.print("private static native \(resultType) \(translatedDecl.nativeFunctionName)(\(renderedParameters));")
+    let access = isPrivate ? "private " : ""
+    printer.print("\(access)static native \(resultType) \(translatedDecl.nativeFunctionName)(\(renderedParameters));")
   }
 
   private func printDowncall(

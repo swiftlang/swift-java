@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 import CodePrinting
+import OrderedCollections
 import SwiftExtract
 import SwiftJavaConfigurationShared
 import SwiftJavaJNICore
@@ -20,10 +21,11 @@ import SwiftSyntax
 
 extension JNISwift2JavaGenerator {
 
-  func generateInterfaceWrappers(
-    _ types: [ExtractedNominalType]
-  ) -> [ExtractedNominalType: JavaInterfaceSwiftWrapper] {
-    var wrappers = [ExtractedNominalType: JavaInterfaceSwiftWrapper]()
+  static func generateInterfaceWrappers(
+    _ types: [ExtractedNominalType],
+    logger: Logger
+  ) -> OrderedDictionary<ExtractedNominalType, JavaInterfaceSwiftWrapper> {
+    var wrappers = OrderedDictionary<ExtractedNominalType, JavaInterfaceSwiftWrapper>()
 
     for type in types where type.swiftNominal.kind == .protocol {
       // Skip protocols that have a known representative concrete type (e.g. DataProtocol).
@@ -37,7 +39,7 @@ extension JNISwift2JavaGenerator {
         let translator = JavaInterfaceProtocolWrapperGenerator()
         wrappers[type] = try translator.generate(for: type)
       } catch {
-        self.logger.warning("Failed to generate protocol wrapper for: '\(type.swiftNominal.qualifiedName)'; \(error)")
+        logger.warning("Failed to generate protocol wrapper for: '\(type.swiftNominal.qualifiedName)'; \(error)")
       }
     }
 

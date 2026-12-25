@@ -180,6 +180,10 @@ extension JNISwift2JavaGenerator {
       printer.print(
         "var \(translatedWrapper.javaInterfaceVariableName): \(translatedWrapper.javaInterfaceName) { get }"
       )
+      // Use the wrapper protocol to call the Swift default and the original protocol to call Java.
+      for method in protocolDefaults.methods[translatedWrapper.importedType] ?? [] {
+        printer.print("@_nonoverride \(method.original.swiftDecl.signatureString)")
+      }
     }
     printer.println()
     try printer.printBraceBlock("extension \(translatedWrapper.wrapperName)") { printer in
@@ -213,7 +217,17 @@ extension JNISwift2JavaGenerator {
       throw JavaTranslationError.protocolWasNotExtracted
     }
 
-    printer.printBraceBlock(function.method.swiftDecl.signatureString) { printer in
+    // Forward only the original protocol requirement to Java.
+    var declaration = function.method.swiftDecl
+    if protocolDefaults.requirements.contains(function.method),
+      var method = declaration.as(FunctionDeclSyntax.self)
+    {
+      let labels = signature.parameters.map { ($0.argumentLabel ?? "_") + ":" }.joined()
+      printer.print("@_implements(\(wrapper.swiftName), \(method.name.text)(\(labels)))")
+      method.name.tokenKind = .identifier("java$\(function.method.name)")
+      declaration = method
+    }
+    printer.printBraceBlock(declaration.signatureString) { printer in
       let resultType = signature.result.type
       let returnStmt = !resultType.isVoid ? "return " : ""
       // If the protocol function is non-throwing, we have no option but to force try.
@@ -385,6 +399,15 @@ extension JNISwift2JavaGenerator {
   private func printProtocolThunks(_ printer: inout SwiftPrinter, _ type: ExtractedNominalType) throws {
     if let protocolWrapper = self.interfaceProtocolWrappers[type] {
       try printSwiftInterfaceWrapper(&printer, protocolWrapper)
+      if let methods = protocolDefaults.methods[type] {
+        printProtocolParameterBoxes(&printer, for: [[type.swiftType]])
+
+        for method in methods {
+          printCDecl(&printer, method) { printer in
+            printFunctionDowncall(&printer, method)
+          }
+        }
+      }
     }
 
     // Independent of `interfaceProtocolWrappers`/`enableJavaCallbacks` — this
@@ -409,7 +432,7 @@ extension JNISwift2JavaGenerator {
       translated.parentName = boxParentName
 
       printCDecl(&printer, translated) { printer in
-        self.printFunctionDowncall(&printer, method)
+        self.printFunctionDowncall(&printer, translated)
       }
       printer.println()
     }
@@ -493,9 +516,9 @@ extension JNISwift2JavaGenerator {
       translatedDecl,
     ) { printer in
       if let parent = decl.parentType?.asNominalType, parent.hasGenericParameter {
-        self.printFunctionOpenerCall(&printer, decl)
+        self.printFunctionOpenerCall(&printer, translatedDecl)
       } else {
-        self.printFunctionDowncall(&printer, decl)
+        self.printFunctionDowncall(&printer, translatedDecl)
       }
     }
   }
@@ -549,6 +572,10 @@ extension JNISwift2JavaGenerator {
       }
     }
 
+    printProtocolParameterBoxes(&printer, for: protocolParameters)
+  }
+
+  private func printProtocolParameterBoxes(_ printer: inout SwiftPrinter, for protocolParameters: [[SwiftType]]) {
     // For each parameter that is a generic or a protocol,
     // we generate a Swift class that conforms to all of those.
     for protocolTypes in protocolParameters {
@@ -606,11 +633,9 @@ extension JNISwift2JavaGenerator {
 
   private func printFunctionDowncall(
     _ printer: inout SwiftPrinter,
-    _ decl: ExtractedFunc,
+    _ translatedDecl: TranslatedFunctionDecl,
   ) {
-    guard let translatedDecl = self.translatedDecl(for: decl) else {
-      fatalError("Cannot print function downcall for a function that can't be translated: \(decl)")
-    }
+    let decl = translatedDecl.original
     let nativeSignature = translatedDecl.nativeFunctionSignature
 
     let tryClause: String = decl.isThrowing ? "try " : ""
@@ -1141,10 +1166,8 @@ extension JNISwift2JavaGenerator {
     }
   }
 
-  private func printFunctionOpenerCall(_ printer: inout SwiftPrinter, _ decl: ExtractedFunc) {
-    guard let translatedDecl = self.translatedDecl(for: decl) else {
-      fatalError("Cannot print function opener for a function that can't be translated: \(decl)")
-    }
+  private func printFunctionOpenerCall(_ printer: inout SwiftPrinter, _ translatedDecl: TranslatedFunctionDecl) {
+    let decl = translatedDecl.original
     guard let parentNominalType = decl.parentType?.asNominalType else {
       fatalError("Only functions with nominal type parents can have openers")
     }
@@ -1210,7 +1233,7 @@ extension JNISwift2JavaGenerator {
       let signature = #"static func \#(decl.openerMethodName)(\#(thunkParameters.joined(separator: .comma)))\#(thunkReturnType)"#
       if !skipMethodBody {
         printer.printBraceBlock(signature) { printer in
-          printFunctionDowncall(&printer, decl)
+          printFunctionDowncall(&printer, translatedDecl)
         }
       } else {
         printer.print(signature)
