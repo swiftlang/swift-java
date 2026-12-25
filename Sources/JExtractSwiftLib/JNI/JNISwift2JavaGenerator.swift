@@ -147,14 +147,15 @@ package class JNISwift2JavaGenerator: Swift2JavaGenerator {
       .filter { $0.swiftNominal.kind == .protocol }
       .sorted { $0.swiftNominal.qualifiedName < $1.swiftNominal.qualifiedName }
 
-    self.interfaceProtocolWrappers = if config.effectiveEnableJavaCallbacks {
-      // We translate all the protocol wrappers
-      // as we need them to know what protocols we can allow the user to implement themselves
-      // in Java.
-      Self.generateInterfaceWrappers(existentialProtocolBoxes, logger: logger)
-    } else {
-      [:]
-    }
+    self.interfaceProtocolWrappers =
+      if config.effectiveEnableJavaCallbacks {
+        // We translate all the protocol wrappers
+        // as we need them to know what protocols we can allow the user to implement themselves
+        // in Java.
+        Self.generateInterfaceWrappers(existentialProtocolBoxes, logger: logger)
+      } else {
+        [:]
+      }
     self.protocolDefaults = ProtocolDefaults(self)
   }
 

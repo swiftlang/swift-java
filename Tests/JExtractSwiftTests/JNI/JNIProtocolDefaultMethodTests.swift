@@ -175,10 +175,10 @@ struct JNIProtocolDefaultMethodTests {
       .jni,
       .java,
       expectedChunks: [
-        "public int add(int value);",
+        "public int add(int value);"
       ],
       notExpectedChunks: [
-        "public default int add(int value) {",
+        "public default int add(int value) {"
       ]
     )
   }
@@ -225,7 +225,7 @@ struct JNIProtocolDefaultMethodTests {
         "public long getValue();",
       ],
       notExpectedChunks: [
-        "public default ",
+        "public default "
       ]
     )
   }
