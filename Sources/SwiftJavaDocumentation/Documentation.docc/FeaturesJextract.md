@@ -589,8 +589,34 @@ becomes:
 ```java
 <S extends A & B, T1 extends C, T2 extends D> void f(S x, T1 y, T2 z)
 ```
-Only Swift-backed instances may be passed; this enables passing concrete jextract-generated
-types that conform to a given Swift protocol.
+You can pass conforming Swift instances or, with `enableJavaCallbacks`, Java
+implementations of supported interfaces.
+
+### Default implementations in Swift protocols
+
+In JNI mode, jextract generates Java `default` methods for protocol
+requirements implemented in unconstrained Swift protocol extensions.
+
+```swift
+public protocol Greeter {
+  func name() -> String
+  func greeting() -> String
+}
+
+extension Greeter {
+  public func greeting() -> String { "Hello, \(name())" }
+}
+```
+
+In this example, Java implements only `name()`. The default implementation
+of `greeting()` runs in Swift and calls `name()` on the Java object.
+
+```java
+Greeter greeter = new Greeter() {
+    public String name() { return "Java"; }
+};
+String message = greeter.greeting(); // "Hello, Java"
+```
 
 ### Returning protocol types
 

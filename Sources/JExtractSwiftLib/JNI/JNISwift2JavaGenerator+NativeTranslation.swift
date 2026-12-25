@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 import CodePrinting
+import OrderedCollections
 import SwiftExtract
 import SwiftJavaConfigurationShared
 import SwiftJavaJNICore
@@ -24,7 +25,7 @@ extension JNISwift2JavaGenerator {
     let javaPackage: String
     let javaClassLookupTable: JavaClassLookupTable
     var knownTypes: SwiftKnownTypes
-    let protocolWrappers: [ExtractedNominalType: JavaInterfaceSwiftWrapper]
+    let protocolWrappers: OrderedDictionary<ExtractedNominalType, JavaInterfaceSwiftWrapper>
     let logger: Logger
 
     /// Translates a Swift function into the native JNI method signature.

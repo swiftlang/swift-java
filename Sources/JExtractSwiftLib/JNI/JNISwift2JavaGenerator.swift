@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 import CodePrinting
+import OrderedCollections
 import SwiftExtract
 import SwiftJavaConfigurationShared
 import SwiftJavaJNICore
@@ -62,12 +63,15 @@ package class JNISwift2JavaGenerator: Swift2JavaGenerator {
       .filter { isSwiftErrorType($0) }
       .map(\.swiftNominal.identity)
   )
-  var interfaceProtocolWrappers: [ExtractedNominalType: JavaInterfaceSwiftWrapper] = [:]
+
+  let interfaceProtocolWrappers: OrderedDictionary<ExtractedNominalType, JavaInterfaceSwiftWrapper>
+  private(set) var protocolDefaults = ProtocolDefaults()
+
   /// Protocol parameter adapter class names already emitted in the current output file.
   var emittedProtocolParameterWrappers: Set<String> = []
 
   /// Protocols that should be boxed to support returning them as `any P / some P`
-  private(set) var existentialProtocolBoxes: [ExtractedNominalType] = []
+  let existentialProtocolBoxes: [ExtractedNominalType]
 
   let javaIdentifiers: JavaIdentifierFactory
 
@@ -143,12 +147,16 @@ package class JNISwift2JavaGenerator: Swift2JavaGenerator {
       .filter { $0.swiftNominal.kind == .protocol }
       .sorted { $0.swiftNominal.qualifiedName < $1.swiftNominal.qualifiedName }
 
-    if config.effectiveEnableJavaCallbacks {
-      // We translate all the protocol wrappers
-      // as we need them to know what protocols we can allow the user to implement themselves
-      // in Java.
-      self.interfaceProtocolWrappers = self.generateInterfaceWrappers(Array(expandedAnalysis.extractedTypes.values))
-    }
+    self.interfaceProtocolWrappers =
+      if config.effectiveEnableJavaCallbacks {
+        // We translate all the protocol wrappers
+        // as we need them to know what protocols we can allow the user to implement themselves
+        // in Java.
+        Self.generateInterfaceWrappers(existentialProtocolBoxes, logger: logger)
+      } else {
+        [:]
+      }
+    self.protocolDefaults = ProtocolDefaults(self)
   }
 
   func generate() throws {
@@ -209,11 +217,11 @@ extension JNISwift2JavaGenerator {
   /// since the box must implement everything the protocol (directly or
   /// transitively) requires.
   func allProtocolRequirementMethods(of type: ExtractedNominalType) -> [ExtractedFunc] {
-    var visited: Set<ObjectIdentifier> = []
+    var visited: Set<ExtractedNominalType> = []
     var queue: [ExtractedNominalType] = [type]
     var methods: [ExtractedFunc] = []
     while let current = queue.popLast() {
-      guard visited.insert(ObjectIdentifier(current)).inserted else { continue }
+      guard visited.insert(current).inserted else { continue }
       methods.append(contentsOf: self.supportedProtocolRequirements(of: current))
       queue.append(contentsOf: analysis.inheritedProtocols(of: current))
     }

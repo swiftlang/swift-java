@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 import CodePrinting
+import OrderedCollections
 import SwiftExtract
 import SwiftJavaConfigurationShared
 import SwiftJavaJNICore
@@ -173,7 +174,7 @@ extension JNISwift2JavaGenerator {
     let javaClassLookupTable: JavaClassLookupTable
     let moduleJavaPackages: ModuleJavaPackages
     var knownTypes: SwiftKnownTypes
-    let protocolWrappers: [ExtractedNominalType: JavaInterfaceSwiftWrapper]
+    let protocolWrappers: OrderedDictionary<ExtractedNominalType, JavaInterfaceSwiftWrapper>
     let logger: Logger
     /// Module-qualified identities of extracted types that are surfaced to Java as `SwiftError` exceptions.
     let errorTypes: Set<SwiftNominalIdentity>
@@ -330,6 +331,7 @@ extension JNISwift2JavaGenerator {
       }
 
       return TranslatedFunctionDecl(
+        original: decl,
         name: javaName,
         isStatic: decl.isStatic || decl.isClass || !decl.hasParent || decl.isInitializer,
         isThrowing: decl.isThrowing,
@@ -1872,6 +1874,8 @@ extension JNISwift2JavaGenerator {
   }
 
   struct TranslatedFunctionDecl {
+    var original: ExtractedFunc
+
     /// Java function name
     var name: String
 
