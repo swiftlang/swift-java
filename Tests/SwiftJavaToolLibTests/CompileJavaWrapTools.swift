@@ -64,6 +64,7 @@ func assertWrapJavaOutput(
   classpath: [Foundation.URL],
   makeJar: Bool = false,
   androidAPIVersions: AndroidAPIVersions? = nil,
+  swiftNativeImplementations: Set<String> = [],
   assert assertBody: (JavaTranslator) throws -> Void = { _ in },
   expectedChunks: [String],
   function: String = #function,
@@ -88,6 +89,7 @@ func assertWrapJavaOutput(
     translateAsClass: true
   )
   translator.androidAPIVersions = androidAPIVersions
+  translator.swiftNativeImplementations = swiftNativeImplementations
 
   let classpathJavaURLs: [JavaURL]
   if makeJar {

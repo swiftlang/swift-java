@@ -93,8 +93,8 @@ struct JavaClassTranslator {
   /// in a `*NativeMethods` protocol so they can be implemented in Swift.
   var nativeMethods: [Method] = []
 
-  /// The native static methods of the Java class.
-  /// TODO: These are currently unimplemented.
+  /// The native static methods of the Java class, which are reflected as
+  /// `static` requirements of the `*NativeMethods` protocol.
   var nativeStaticMethods: [Method] = []
 
   /// Whether the Java class we're translating is actually an interface.
@@ -721,7 +721,7 @@ extension JavaClassTranslator {
       return nil
     }
 
-    let nativeMembers = nativeMethods.sortedForEmission().flatMap { method -> [DeclSyntax] in
+    let nativeMembers = (nativeMethods.sortedForEmission() + nativeStaticMethods.sortedForEmission()).flatMap { method -> [DeclSyntax] in
       do {
         return try renderMethod(
           method,
@@ -1053,7 +1053,11 @@ extension JavaClassTranslator {
       }
 
     // Map the parameters.
-    let parameters = try translateJavaParameters(javaMethod)
+    // A static method has no instance to take the JNI environment from, so
+    // `@JavaImplementation` requires its implementation to accept one.
+    let environmentParameter: [FunctionParameterSyntax] =
+      implementedInSwift && javaMethod.isStatic ? ["environment: JNIEnvironment"] : []
+    let parameters = try translateJavaParameters(javaMethod) + environmentParameter
     let parametersStr = parameters.map { $0.description }.joined(separator: ", ")
 
     // Map the result type.
@@ -1154,6 +1158,7 @@ extension JavaClassTranslator {
       : (asCrossModuleExtensionMember || javaMethod.isStatic || !translateAsClass)
         ? "public "
         : "open "
+    let staticModifier = implementedInSwift && javaMethod.isStatic ? "static " : ""
     let overrideOpt =
       (!asCrossModuleExtensionMember && translateAsClass && !javaMethod.isStatic && isOverride(javaMethod))
       ? "override "
@@ -1162,11 +1167,14 @@ extension JavaClassTranslator {
     let methodDeclaration: DeclSyntax =
       """
       \(raw: docsString)
-      \(raw: availableAttributes.render())\(methodAttribute)\(raw: accessModifier)\(raw: overrideOpt)func \(raw: swiftMethodName)\(raw: genericParameterClauseStr)(\(raw: parametersStr))\(raw: throwsStr)\(raw: resultTypeStr)\(raw: whereClause)
+      \(raw: availableAttributes.render())\(methodAttribute)\(raw: accessModifier)\(raw: overrideOpt)\(raw: staticModifier)func \(raw: swiftMethodName)\(raw: genericParameterClauseStr)(\(raw: parametersStr))\(raw: throwsStr)\(raw: resultTypeStr)\(raw: whereClause)
       """
 
-    if resultType.optionalWrappedType() != nil
-      || parameters.contains(where: { $0.type.trimmedDescription.optionalWrappedType() != nil })
+    // Protocol requirements for native methods can't have a body, so they don't
+    // get the convenience overload.
+    if !implementedInSwift,
+      resultType.optionalWrappedType() != nil
+        || parameters.contains(where: { $0.type.trimmedDescription.optionalWrappedType() != nil })
     {
       let parameters = parameters.map { param -> (clause: FunctionParameterSyntax, passedArg: String) in
         let name = param.secondName!.trimmedDescription

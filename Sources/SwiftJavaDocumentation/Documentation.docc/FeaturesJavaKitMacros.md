@@ -131,6 +131,9 @@ Java exception to the caller:
 The same extension also implements `native int sayHello(int, int)`; every
 `native` method declared on the Java class needs a matching Swift method here.
 
+A `static native` method is implemented by a `static func` that takes an additional
+`environment: JNIEnvironment` as its last parameter.
+
 ### Java constructors
 
 Java constructors are exposed as Swift initializers taking an

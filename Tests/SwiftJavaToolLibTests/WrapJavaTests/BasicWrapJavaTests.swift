@@ -349,4 +349,59 @@ final class BasicWrapJavaTests: XCTestCase {
       ]
     )
   }
+
+  func test_wrapJava_nativeMethodsProtocol() async throws {
+    let classpathURL = try await compileJava(
+      """
+      package com.example;
+
+      class NativeExample {
+        native int instanceCall(int value);
+        public static native void _release(long pointer);
+        static native String staticCall(String[] args) throws Exception;
+        static native java.util.OptionalInt optionalCall(int value);
+      }
+      """
+    )
+
+    try assertWrapJavaOutput(
+      javaClassNames: [
+        "java.lang.Exception",
+        "java.util.OptionalInt",
+        "com.example.NativeExample",
+      ],
+      classNameMappings: [
+        "java.util.OptionalInt": "JavaOptionalInt"
+      ],
+      classpath: [classpathURL],
+      swiftNativeImplementations: ["com.example.NativeExample"],
+      expectedChunks: [
+        """
+        /// `@JavaMethod`.
+        protocol NativeExampleNativeMethods {
+        """,
+        """
+          /// native int com.example.NativeExample.instanceCall(int)
+          /// ```
+          func instanceCall(_ arg0: Int32) -> Int32
+        """,
+        """
+          /// public static native void com.example.NativeExample._release(long)
+          /// ```
+          static func _release(_ arg0: Int64, environment: JNIEnvironment)
+        """,
+        """
+          /// static native java.util.OptionalInt com.example.NativeExample.optionalCall(int)
+          /// ```
+          static func optionalCall(_ arg0: Int32, environment: JNIEnvironment) -> JavaOptionalInt!
+
+          /// Java method `staticCall`.
+        """,
+        """
+          static func staticCall(_ arg0: [String], environment: JNIEnvironment) throws -> String
+        }
+        """,
+      ]
+    )
+  }
 }
