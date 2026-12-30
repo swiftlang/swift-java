@@ -288,7 +288,11 @@ extension JavaTranslator {
       throw TranslationError.unhandledJavaType(javaType)
     }
 
-    var (swiftName, isOptional) = try getSwiftTypeName(javaClass, preferValueTypes: preferValueTypes)
+    var (swiftName, isOptional) = try getSwiftTypeName(
+      javaClass,
+      preferValueTypes: preferValueTypes,
+      eraseGenericOwners: true
+    )
     if eraseRawOwnerTypeArguments, let declaringClass = javaClass.getDeclaringClass() {
       let ownerSwiftType = try getSwiftTypeNameAsString(
         declaringClass.as(Type.self),
@@ -317,9 +321,13 @@ extension JavaTranslator {
   }
 
   /// Translate a Java class into its corresponding Swift type name.
+  ///
+  /// With `eraseGenericOwners`, the name can be used to refer to the type from
+  /// anywhere, see ``erasingGenericOwners(_:of:)``.
   package func getSwiftTypeName(
     _ javaClass: JavaClass<JavaObject>,
-    preferValueTypes: Bool
+    preferValueTypes: Bool,
+    eraseGenericOwners: Bool = false
   ) throws -> (swiftName: String, isOptional: Bool) {
     let javaType = try JavaType(javaTypeName: javaClass.getName())
     let isSwiftOptional = javaType.isSwiftOptional(stringIsValueType: preferValueTypes)
@@ -329,11 +337,43 @@ extension JavaTranslator {
       swiftTypeName = try self.getSwiftTypeNameFromJavaClassName("java.lang.reflect.Array", preferValueTypes: false)
     } else {
       swiftTypeName = try javaType.swiftTypeName { javaClassName in
-        try self.getSwiftTypeNameFromJavaClassName(javaClassName, preferValueTypes: preferValueTypes)
+        let swiftName = try self.getSwiftTypeNameFromJavaClassName(javaClassName, preferValueTypes: preferValueTypes)
+        return eraseGenericOwners ? erasingGenericOwners(swiftName, of: javaClass) : swiftName
       }
     }
 
     return (swiftTypeName, isSwiftOptional)
+  }
+
+  /// Add type arguments to the generic types that enclose a nested Swift type,
+  /// e.g. `Outer.Nested` becomes `Outer<JavaObject>.Nested`.
+  ///
+  /// A static nested Java class doesn't depend on the type parameters of its
+  /// enclosing classes, but Swift can't name a type nested in a generic type
+  /// without type arguments for the enclosing type.
+  func erasingGenericOwners(_ swiftTypeName: String, of javaClass: JavaClass<JavaObject>) -> String {
+    var javaClass = javaClass
+    while let componentType = javaClass.getComponentType() {
+      javaClass = componentType
+    }
+
+    // The Swift type is not necessarily nested in the same type as the Java
+    // class, because the configuration can map the class to any Swift name.
+    let (parentType, name) = swiftTypeName.splitSwiftTypeName()
+    guard let parentType,
+      let declaringClass = javaClass.getDeclaringClass(),
+      translatedClasses[declaringClass.getName()]?.swiftType.escapingSwiftMemberNames
+        == parentType.escapingSwiftMemberNames
+    else {
+      return swiftTypeName
+    }
+
+    var ownerType = erasingGenericOwners(parentType, of: declaringClass)
+    let typeParameterCount = declaringClass.getTypeParameters().count
+    if typeParameterCount > 0 {
+      ownerType += "<\([String](repeating: "JavaObject", count: typeParameterCount).joined(separator: ", "))>"
+    }
+    return "\(ownerType).\(name)"
   }
 
   /// Map a Java class name to its corresponding Swift type.

@@ -146,8 +146,28 @@ struct JavaClassTranslator {
       var swiftSuperclassTypeArgs: [String]? = nil
       while let javaSuperclassNonOpt = javaSuperclass {
         do {
-          swiftSuperclassName = try translator.getSwiftTypeName(javaSuperclassNonOpt, preferValueTypes: false).swiftName
-          swiftSuperclassTypeArgs = try javaGenericSuperclass?.as(ParameterizedType.self)?.getActualTypeArguments()
+          let parameterizedSuperclass = javaGenericSuperclass?.as(ParameterizedType.self)
+          swiftSuperclassName =
+            try translator.getSwiftTypeName(
+              javaSuperclassNonOpt,
+              preferValueTypes: false,
+              eraseGenericOwners: true
+            ).swiftName
+
+          // An inner (non-static) class keeps the type arguments of its enclosing class.
+          if let (parentType, name) = swiftSuperclassName?.splitSwiftTypeName(), parentType != nil,
+            let ownerType = parameterizedSuperclass?.getOwnerType()?.as(ParameterizedType.self)
+          {
+            let swiftOwnerType = try translator.getSwiftTypeNameAsString(
+              ownerType.as(Type.self),
+              substitution: substitution,
+              preferValueTypes: false,
+              outerOptional: .nonoptional
+            )
+            swiftSuperclassName = "\(swiftOwnerType).\(name)"
+          }
+
+          swiftSuperclassTypeArgs = try parameterizedSuperclass?.getActualTypeArguments()
             .compactMap { typeArg in
               guard let typeArg else { return nil }
 
@@ -560,6 +580,8 @@ extension JavaClassTranslator {
   /// Render the extension of JavaClass that collects all of the static
   /// fields and methods.
   package func renderStaticMemberExtension(asCrossModuleExtension: Bool = false) -> DeclSyntax? {
+    let swiftTypeReference = translator.erasingGenericOwners(swiftTypeName, of: javaClass)
+
     // Determine the where clause we need for static methods.
     let staticMemberWhereClause: String
     if !javaTypeParameters.isEmpty {
@@ -568,7 +590,7 @@ extension JavaClassTranslator {
       }
 
       let genericArgumentClause = "<\(genericParameterNames.joined(separator: ", "))>"
-      staticMemberWhereClause = " where ObjectType == \(swiftTypeName)\(genericArgumentClause)" // FIXME: move the 'where ...' part into the render bit
+      staticMemberWhereClause = " where ObjectType == \(swiftTypeReference)\(genericArgumentClause)" // FIXME: move the 'where ...' part into the render bit
     } else {
       staticMemberWhereClause = ""
     }
@@ -619,7 +641,7 @@ extension JavaClassTranslator {
     // Specify the specialization arguments when needed.
     let extSpecialization: String
     if javaTypeParameters.isEmpty {
-      extSpecialization = "<\(swiftTypeName)>"
+      extSpecialization = "<\(swiftTypeReference)>"
     } else {
       extSpecialization = ""
     }

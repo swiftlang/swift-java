@@ -592,4 +592,150 @@ final class GenericsWrapJavaTests: XCTestCase {
       ]
     )
   }
+
+  // https://github.com/swiftlang/swift-java/issues/194
+  func testWrapJavaStaticNestedClassInGenericClass() async throws {
+    let classpathURL = try await compileJava(
+      """
+      package com.example;
+
+      class ImmutableCollection<E> {
+        public static class Builder<E> { }
+      }
+
+      class ImmutableList<E> extends ImmutableCollection<E> {
+        public static class Builder<E> extends ImmutableCollection.Builder<E> {
+          public static <E> Builder<E> create() { return null; }
+        }
+
+        public static class Options {
+          public static Options standard() { return null; }
+        }
+
+        public static class SortOptions extends Options { }
+
+        public Options getOptions() { return null; }
+        public void setOptions(Options[] options) { }
+      }
+      """
+    )
+
+    try assertWrapJavaOutput(
+      javaClassNames: [
+        "com.example.ImmutableCollection",
+        "com.example.ImmutableCollection$Builder",
+        "com.example.ImmutableList",
+        "com.example.ImmutableList$Builder",
+        "com.example.ImmutableList$Options",
+        "com.example.ImmutableList$SortOptions",
+        // Again, now that all of the classes it refers to are known
+        "com.example.ImmutableList",
+      ],
+      classNameMappings: [
+        "com.example.ImmutableCollection$Builder": "ImmutableCollection.Builder",
+        "com.example.ImmutableList$Builder": "ImmutableList.Builder",
+        "com.example.ImmutableList$Options": "ImmutableList.Options",
+        "com.example.ImmutableList$SortOptions": "ImmutableList.SortOptions",
+      ],
+      classpath: [classpathURL],
+      expectedChunks: [
+        """
+        extension ImmutableList {
+          @JavaClass("com.example.ImmutableList$Builder")
+          open class Builder<Builder_E: AnyJavaObject>: ImmutableCollection<JavaObject>.Builder<Builder_E> {
+        """,
+        """
+        public func create<E: AnyJavaObject>() -> ImmutableList<JavaObject>.Builder<E>! where ObjectType == ImmutableList<JavaObject>.Builder<E>
+        """,
+        """
+        extension JavaClass<ImmutableList<JavaObject>.Options> {
+        """,
+        """
+        public func standard() -> ImmutableList<JavaObject>.Options!
+        """,
+        """
+        extension ImmutableList {
+          @JavaClass("com.example.ImmutableList$SortOptions")
+          open class SortOptions: ImmutableList<JavaObject>.Options {
+        """,
+        """
+        open func getOptions() -> ImmutableList<JavaObject>.Options!
+        """,
+        """
+        open func setOptions(_ arg0: [ImmutableList<JavaObject>.Options?])
+        """,
+      ]
+    )
+  }
+
+  func testWrapJavaInnerClassInGenericClass() async throws {
+    let classpathURL = try await compileJava(
+      """
+      package com.example;
+
+      class Outer<T> {
+        public class Inner { }
+        public class SubInner extends Inner { }
+      }
+      """
+    )
+
+    try assertWrapJavaOutput(
+      javaClassNames: [
+        "com.example.Outer",
+        "com.example.Outer$Inner",
+        "com.example.Outer$SubInner",
+      ],
+      classNameMappings: [
+        "com.example.Outer$Inner": "Outer.Inner",
+        "com.example.Outer$SubInner": "Outer.SubInner",
+      ],
+      classpath: [classpathURL],
+      expectedChunks: [
+        """
+        extension Outer {
+          @JavaClass("com.example.Outer$SubInner")
+          open class SubInner: Outer<T>.Inner {
+        """
+      ]
+    )
+  }
+
+  func testWrapJavaNestedClassMappedToTopLevelSwiftType() async throws {
+    let classpathURL = try await compileJava(
+      """
+      package com.example;
+
+      class Outer<T> {
+        public static class Options { }
+        public class Inner { }
+        public class SubInner extends Inner { }
+        public Options getOptions() { return null; }
+      }
+      """
+    )
+
+    try assertWrapJavaOutput(
+      javaClassNames: [
+        "com.example.Outer$Options",
+        "com.example.Outer$Inner",
+        "com.example.Outer$SubInner",
+        "com.example.Outer",
+      ],
+      classNameMappings: [
+        "com.example.Outer$Options": "OuterOptions",
+        "com.example.Outer$Inner": "OuterInner",
+        "com.example.Outer$SubInner": "OuterSubInner",
+      ],
+      classpath: [classpathURL],
+      expectedChunks: [
+        """
+        open func getOptions() -> OuterOptions!
+        """,
+        """
+        open class OuterSubInner: OuterInner {
+        """,
+      ]
+    )
+  }
 }
