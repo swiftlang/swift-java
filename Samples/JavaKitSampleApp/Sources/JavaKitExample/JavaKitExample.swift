@@ -29,6 +29,11 @@ extension HelloSwift: HelloSwiftNativeMethods {
   // snippet.end
 
   @JavaMethod
+  static func _addInSwift(_ x: Int32, _ y: Int32, environment: JNIEnvironment) -> Int32 {
+    x &+ y
+  }
+
+  @JavaMethod
   func sayHello(_ i: Int32, _ j: Int32) -> Int32 {
     print("Hello from Swift!")
     let answer = self.sayHelloBack(i + j)

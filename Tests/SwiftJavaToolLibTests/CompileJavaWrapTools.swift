@@ -28,6 +28,21 @@ func compileJava(_ sourceText: String) async throws -> Foundation.URL {
   try await CompileJavaTool.compileJava(sourceText)
 }
 
+func compileJavaWithParameterNames(_ sourceText: String) async throws -> Foundation.URL {
+  let source = try TempFile.create(suffix: "java", sourceText)
+  defer { try? TempFile.delete(at: source) }
+  let classes = source.deletingPathExtension()
+  try FileManager.default.createDirectory(at: classes, withIntermediateDirectories: true)
+  let result = try await Subprocess.run(
+    .path(.init("\(javaHome)/bin/javac")),
+    arguments: ["-parameters", "-d", classes.path, source.path],
+    output: .string(limit: Int.max, encoding: UTF8.self),
+    error: .string(limit: Int.max, encoding: UTF8.self)
+  )
+  XCTAssertTrue(result.terminationStatus.isSuccess, result.standardError ?? "")
+  return classes
+}
+
 func withJavaTranslator(
   javaClassNames: [String],
   classpath: [Foundation.URL],
@@ -64,8 +79,11 @@ func assertWrapJavaOutput(
   classpath: [Foundation.URL],
   makeJar: Bool = false,
   androidAPIVersions: AndroidAPIVersions? = nil,
+  swiftNativeImplementations: Set<String> = [],
+  javaFilterExclude: [String]? = nil,
   assert assertBody: (JavaTranslator) throws -> Void = { _ in },
   expectedChunks: [String],
+  unexpectedChunks: [String] = [],
   function: String = #function,
   file: StaticString = #filePath,
   line: UInt = #line
@@ -78,6 +96,7 @@ func assertWrapJavaOutput(
   // and do so while the env is still valid...
 
   var config = Configuration()
+  config.javaFilterExclude = javaFilterExclude
   config.minimumInputAccessLevelMode = .package
 
   let environment = try jvm.environment()
@@ -88,6 +107,7 @@ func assertWrapJavaOutput(
     translateAsClass: true
   )
   translator.androidAPIVersions = androidAPIVersions
+  translator.swiftNativeImplementations = swiftNativeImplementations
 
   let classpathJavaURLs: [JavaURL]
   if makeJar {
@@ -152,6 +172,10 @@ func assertWrapJavaOutput(
 
   // Run any additional user defined assertions:
   try assertBody(translator)
+
+  for chunk in unexpectedChunks {
+    XCTAssertFalse(swiftCompleteOutputText.contains(chunk), "Unexpected \(chunk) in:\n\(swiftCompleteOutputText)", file: file, line: line)
+  }
 
   for expectedChunk in expectedChunks {
     // We make the matching in-sensitive to whitespace:

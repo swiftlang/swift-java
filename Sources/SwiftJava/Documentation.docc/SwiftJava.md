@@ -277,7 +277,11 @@ extension Hello: HelloNativeMethods {
 
 Java native methods that throw any checked exception should be marked as `throws` in Swift. Swift will translate any thrown error into a Java exception.
 
-The Swift implementations of Java `native` constructors and static methods require an additional Swift parameter `environment: JNIEnvironment? = nil`, which will receive the JNI environment in which the function is being executed. In case of nil, the `JavaVirtualMachine.shared().environment()` value will be used.
+A Java `static native` method is implemented by a Swift `static func` with an additional last parameter `environment: JNIEnvironment`, which receives the JNI environment in which the function is being executed. For example, `public static native int add(int x, int y);` becomes the following requirement of the `NativeMethods` protocol:
+
+```swift
+static func add(_ x: Int32, _ y: Int32, environment: JNIEnvironment) -> Int32
+```
 
 ## Reference: how Java maps into Swift
 

@@ -93,8 +93,8 @@ struct JavaClassTranslator {
   /// in a `*NativeMethods` protocol so they can be implemented in Swift.
   var nativeMethods: [Method] = []
 
-  /// The native static methods of the Java class.
-  /// TODO: These are currently unimplemented.
+  /// The native static methods of the Java class, which are reflected as
+  /// `static` requirements of the `*NativeMethods` protocol.
   var nativeStaticMethods: [Method] = []
 
   /// Whether the Java class we're translating is actually an interface.
@@ -272,7 +272,7 @@ struct JavaClassTranslator {
         guard let method else { continue }
 
         // Only visit native methods in this second pass.
-        if !method.isNative {
+        if !method.isNative || !passesExclusionFilters(method: method, config: translator.config) {
           continue
         }
 
@@ -285,9 +285,7 @@ struct JavaClassTranslator {
 /// MARK: Collection of Java class members.
 extension JavaClassTranslator {
 
-  /// Determines whether a method should be extracted for translation.
-  /// Only look at public and protected methods here.
-  private func shouldExtract(method: Method, config: Configuration) -> Bool {
+  private func passesExclusionFilters(method: Method, config: Configuration) -> Bool {
     // Check exclude filters, if they're applicable to methods:
     for exclude in config.javaFilterExclude ?? [] where exclude.contains("#") {
       let split = exclude.split(separator: "#")
@@ -313,7 +311,12 @@ extension JavaClassTranslator {
       }
     }
 
-    switch self.translator.config.effectiveMinimumInputAccessLevelMode {
+    return true
+  }
+
+  private func shouldExtract(method: Method, config: Configuration) -> Bool {
+    guard passesExclusionFilters(method: method, config: config) else { return false }
+    switch config.effectiveMinimumInputAccessLevelMode {
     case .internal:
       return method.isPublic || method.isProtected || method.isPackage
     case .package:
@@ -715,13 +718,37 @@ extension JavaClassTranslator {
     return extDecl.formatted(using: translator.format).cast(DeclSyntax.self)
   }
 
+  private var genericSwiftOwner: String? {
+    if !javaTypeParameters.isEmpty { return swiftTypeName }
+    guard swiftParentType != nil else { return nil }
+    var parent = javaClass.getDeclaringClass()
+    while let owner = parent {
+      if !owner.getTypeParameters().isEmpty,
+        let name = translator.translatedClasses[owner.getName()]?.swiftType,
+        swiftTypeName.hasPrefix(name + ".")
+      {
+        return name
+      }
+      parent = owner.getDeclaringClass()
+    }
+    return nil
+  }
+
   /// Render the protocol used for native methods.
   func renderNativeMethodsProtocol() -> DeclSyntax? {
     guard translator.swiftNativeImplementations.contains(javaClass.getName()) else {
       return nil
     }
 
-    let nativeMembers = nativeMethods.sortedForEmission().flatMap { method -> [DeclSyntax] in
+    // @JavaImplementation exports short JNI names without parameter descriptors.
+    let staticMethods = nativeStaticMethods.sortedForEmission()
+    var names = Set(nativeMethods.map { $0.getName() })
+    for method in staticMethods where !names.insert(method.getName()).inserted {
+      let message = "@JavaImplementation does not support overloaded native method \(javaClass.getName()).\(method.getName())"
+      return "#error(\(literal: message))"
+    }
+
+    let nativeMembers = (nativeMethods.sortedForEmission() + staticMethods).flatMap { method -> [DeclSyntax] in
       do {
         return try renderMethod(
           method,
@@ -739,6 +766,9 @@ extension JavaClassTranslator {
       return nil
     }
 
+    // A protocol can't be nested in a generic type, so a nested class gets a
+    // top-level protocol too.
+    let protocolName = "\(swiftTypeName.replacing(".", with: "_"))NativeMethods"
     let protocolDecl: DeclSyntax =
       """
       /// Describes the Java `native` methods for ``\(raw: swiftTypeName)``.
@@ -747,7 +777,7 @@ extension JavaClassTranslator {
       /// extend \(raw: swiftTypeName) to conform to this protocol and mark
       /// each implementation of the protocol requirement with
       /// `@JavaMethod`.
-      protocol \(raw: swiftTypeName)NativeMethods {
+      protocol \(raw: protocolName) {
         \(raw: nativeMembers.map { $0.description }.joined(separator: "\n\n"))
       }
       """
@@ -1035,6 +1065,22 @@ extension JavaClassTranslator {
     return allGenericParameters
   }
 
+  private func containsTypeVariable(_ type: Type?) -> Bool {
+    guard let type else { return false }
+    if let array = type.as(GenericArrayType.self) {
+      return containsTypeVariable(array.getGenericComponentType())
+    }
+    if let parameterized = type.as(ParameterizedType.self) {
+      return parameterized.getActualTypeArguments().contains(where: containsTypeVariable)
+        || containsTypeVariable(parameterized.getOwnerType())
+    }
+    if let wildcard = type.as(WildcardType.self) {
+      return wildcard.getUpperBounds().contains(where: containsTypeVariable)
+        || wildcard.getLowerBounds().contains(where: containsTypeVariable)
+    }
+    return type.as(TypeVariable<Method>.self) != nil
+  }
+
   /// Translates the given Java method into Swift declarations.
   package func renderMethod(
     _ javaMethod: Method,
@@ -1045,6 +1091,15 @@ extension JavaClassTranslator {
   ) throws -> [DeclSyntax] {
     // Map the generic params on the method.
     let allGenericParameters = collectMethodGenericParameters(genericParameters: genericParameters, method: javaMethod)
+    let isStaticNative = implementedInSwift && javaMethod.isStatic
+    // The JNI entry point generated by @JavaImplementation has no generic parameters.
+    if isStaticNative,
+      !allGenericParameters.isEmpty || containsTypeVariable(javaMethod.getGenericReturnType())
+        || javaMethod.getGenericParameterTypes().contains(where: containsTypeVariable)
+    {
+      let message = "Use erased Java types to implement generic static native method \(javaClass.getName()).\(javaMethod.getName())"
+      return ["#warning(\(literal: message))"]
+    }
     let genericParameterClauseStr =
       if allGenericParameters.isEmpty {
         ""
@@ -1053,16 +1108,21 @@ extension JavaClassTranslator {
       }
 
     // Map the parameters.
-    let parameters = try translateJavaParameters(javaMethod)
+    // A static method has no instance to take the JNI environment from, so
+    // `@JavaImplementation` requires its implementation to accept one.
+    var parameters = try translateJavaParameters(javaMethod, isStaticNative: isStaticNative)
+    if isStaticNative {
+      parameters.append("environment: JNIEnvironment")
+    }
     let parametersStr = parameters.map { $0.description }.joined(separator: ", ")
 
     // Map the result type.
     let resultTypeStr: String
-    let resultType = try translator.getSwiftReturnTypeNameAsString(
+    let resultType = try translateMethodType(
+      javaMethod.getGenericReturnType()!,
       method: javaMethod,
-      substitution: substitution,
-      preferValueTypes: true,
-      outerOptional: .implicitlyUnwrappedOptional
+      outerOptional: isStaticNative ? .optional : .implicitlyUnwrappedOptional,
+      isStaticNative: isStaticNative
     )
     let hasTypeEraseGenericResultType: Bool =
       isTypeErased(javaMethod.getGenericReturnType())
@@ -1081,7 +1141,7 @@ extension JavaClassTranslator {
 
     // --- Handle docs for the generated method.
     // Include the original Java signature
-    let docsString =
+    var docsString =
       """
         /// Java method `\(javaMethod.getName())`.
         ///
@@ -1090,6 +1150,9 @@ extension JavaClassTranslator {
         /// \(javaMethod.toGenericString())
         /// ```
       """
+    if isStaticNative && swiftMethodNameEscaped {
+      docsString += "\n  /// Use `@JavaMethod(\"\(javaMethod.getName())\")` on the Swift implementation."
+    }
 
     // --- Handle @available attributes from Java annotations (e.g. @Deprecated, @RequiresApi)
     let methodAnnotations = javaMethod.getDeclaredAnnotations().compactMap(\.self)
@@ -1154,6 +1217,7 @@ extension JavaClassTranslator {
       : (asCrossModuleExtensionMember || javaMethod.isStatic || !translateAsClass)
         ? "public "
         : "open "
+    let staticModifier = isStaticNative ? "static " : ""
     let overrideOpt =
       (!asCrossModuleExtensionMember && translateAsClass && !javaMethod.isStatic && isOverride(javaMethod))
       ? "override "
@@ -1162,11 +1226,21 @@ extension JavaClassTranslator {
     let methodDeclaration: DeclSyntax =
       """
       \(raw: docsString)
-      \(raw: availableAttributes.render())\(methodAttribute)\(raw: accessModifier)\(raw: overrideOpt)func \(raw: swiftMethodName)\(raw: genericParameterClauseStr)(\(raw: parametersStr))\(raw: throwsStr)\(raw: resultTypeStr)\(raw: whereClause)
+      \(raw: availableAttributes.render())\(methodAttribute)\(raw: accessModifier)\(raw: overrideOpt)\(raw: staticModifier)func \(raw: swiftMethodName)\(raw: genericParameterClauseStr)(\(raw: parametersStr))\(raw: throwsStr)\(raw: resultTypeStr)\(raw: whereClause)
       """
 
-    if resultType.optionalWrappedType() != nil
-      || parameters.contains(where: { $0.type.trimmedDescription.optionalWrappedType() != nil })
+    // The macro can target a separate non-generic Swift type.
+    if isStaticNative, let owner = genericSwiftOwner {
+      let message = "Implement \(swiftTypeName).\(swiftMethodName) on a non-generic Swift type "
+        + "because @JavaImplementation cannot infer generic arguments for \(owner)"
+      return [methodDeclaration, "#warning(\(literal: message))"]
+    }
+
+    // Protocol requirements for native methods can't have a body, so they don't
+    // get the convenience overload.
+    if !implementedInSwift,
+      resultType.optionalWrappedType() != nil
+        || parameters.contains(where: { $0.type.trimmedDescription.optionalWrappedType() != nil })
     {
       let parameters = parameters.map { param -> (clause: FunctionParameterSyntax, passedArg: String) in
         let name = param.secondName!.trimmedDescription
@@ -1323,23 +1397,82 @@ extension JavaClassTranslator {
     return [extensionSyntax, mappingSyntax, initSyntax]
   }
 
+  private func translateMethodType(
+    _ type: Type,
+    method: Method,
+    outerOptional: OptionalKind,
+    isStaticNative: Bool,
+    preferValueTypes: Bool = true
+  ) throws -> String {
+    if isStaticNative, let wildcard = type.as(WildcardType.self),
+      let bound = wildcard.getUpperBounds().compactMap({ $0 }).first
+    {
+      return try translateMethodType(
+        bound, method: method, outerOptional: outerOptional, isStaticNative: true, preferValueTypes: preferValueTypes
+      )
+    }
+    if isStaticNative, preferValueTypes,
+      let component = type.as(GenericArrayType.self)?.getGenericComponentType()
+        ?? type.as(JavaClass<JavaObject>.self)?.getComponentType()?.as(Type.self)
+    {
+      let element = try translateMethodType(component, method: method, outerOptional: .optional, isStaticNative: true)
+      return "[\(element)]"
+    }
+    let generic = type.as(ParameterizedType.self)
+    guard isStaticNative, let cls = (generic?.getRawType() ?? type).as(JavaClass<JavaObject>.self) else {
+      return try translator.getSwiftTypeNameAsString(
+        method: method, type, substitution: substitution, preferValueTypes: preferValueTypes, outerOptional: outerOptional
+      )
+    }
+
+    func translateArgument(_ argument: Type) throws -> String {
+      try translateMethodType(
+        argument, method: method, outerOptional: .nonoptional, isStaticNative: true, preferValueTypes: false
+      )
+    }
+
+    // Check the configured Swift owner separately for each generic argument.
+    var (name, isOptional) = try translator.getSwiftTypeName(cls, preferValueTypes: preferValueTypes)
+    if let owner = cls.getDeclaringClass(),
+      let swiftOwner = translator.translatedClasses[owner.getName()]?.swiftType,
+      translator.translatedClasses[cls.getName()]?.swiftType.splitSwiftTypeName().parentType == swiftOwner
+    {
+      let ownerName = try translateArgument(generic?.getOwnerType() ?? owner.as(Type.self))
+      name = "\(ownerName).\(name.splitSwiftTypeName().name)"
+    }
+
+    let arguments: [String]
+    if let generic {
+      arguments = try generic.getActualTypeArguments().compactMap { try $0.map(translateArgument) }
+    } else {
+      arguments = cls.getTypeParameters().map { _ in "JavaObject" }
+    }
+    if !arguments.isEmpty {
+      name += "<\(arguments.joined(separator: ", "))>"
+    }
+    return isOptional ? outerOptional.adjustTypeName(name) : name
+  }
+
   // Translate a Java parameter list into Swift parameters.
   private func translateJavaParameters(
-    _ javaMethod: JavaLangReflect.Method
+    _ javaMethod: JavaLangReflect.Method,
+    isStaticNative: Bool
   ) throws -> [FunctionParameterSyntax] {
     let parameters: [Parameter?] = javaMethod.getParameters()
 
     return try parameters.compactMap { javaParameter in
       guard let javaParameter else { return nil }
 
-      let typeName = try translator.getSwiftTypeNameAsString(
-        method: javaMethod,
+      let typeName = try translateMethodType(
         javaParameter.getParameterizedType()!,
-        substitution: substitution,
-        preferValueTypes: true,
-        outerOptional: .optional
+        method: javaMethod,
+        outerOptional: .optional,
+        isStaticNative: isStaticNative
       )
-      let paramName = javaParameter.getName()
+      var paramName = javaParameter.getName()
+      if isStaticNative && (paramName == "environment" || paramName == "thisClass") {
+        repeat { paramName += "_" } while parameters.contains { $0?.getName() == paramName }
+      }
       return "_ \(raw: paramName): \(raw: typeName)"
     }
   }

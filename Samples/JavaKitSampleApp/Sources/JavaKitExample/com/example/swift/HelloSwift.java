@@ -32,6 +32,11 @@ public class HelloSwift {
 
     native int sayHello(int x, int y);
     native String throwMessageFromSwift(String message) throws Exception;
+    private static native int _addInSwift(int x, int y);
+
+    public int add(int x, int y) {
+        return _addInSwift(x, y);
+    }
 
     // To be called back by the native code
     public double sayHelloBack(int i) {

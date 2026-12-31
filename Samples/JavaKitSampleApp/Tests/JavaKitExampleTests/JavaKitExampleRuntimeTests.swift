@@ -59,4 +59,14 @@ struct JavaKitExampleRuntimeTests {
     #expect(reply == 128)
   }
 
+  @Test
+  func staticNativeMethodImplementedInSwift() throws {
+    let hello = HelloSwift(environment: try jvm.environment())
+
+    // `add` calls the `static native` method `_addInSwift`
+    #expect(hello.add(40, 2) == 42)
+    #expect(hello.add(Int32.max, 1) == Int32.min)
+    #expect(hello.add(Int32.min, -1) == Int32.max)
+  }
+
 }

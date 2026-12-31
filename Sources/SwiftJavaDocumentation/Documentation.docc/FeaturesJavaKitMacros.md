@@ -131,6 +131,9 @@ Java exception to the caller:
 The same extension also implements `native int sayHello(int, int)`; every
 `native` method declared on the Java class needs a matching Swift method here.
 
+A `static native` method is implemented by a `static func` that takes an additional
+`environment: JNIEnvironment` as its last parameter.
+
 ### Java constructors
 
 Java constructors are exposed as Swift initializers taking an
@@ -215,7 +218,8 @@ Java class. On top of that, `wrap-java` emits a second accessor with an `Optiona
 suffix that uses a native Swift optional instead, so a Java
 `Optional<String> getText()` yields both `getText() -> JavaOptional<JavaString>!`
 and `getTextOptional() -> JavaString?`. The same applies to fields: an
-`Optional<String> text` field yields `text` and `textOptional`.
+`Optional<String> text` field yields `text` and `textOptional`. `native` methods
+that you implement in Swift don't get the second accessor.
 
 Prefer the `Optional`-suffixed accessors; they are what the sample below uses:
 
