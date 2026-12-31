@@ -393,7 +393,7 @@ final class BasicWrapJavaTests: XCTestCase {
         """
           /// static native java.util.OptionalInt com.example.NativeExample.optionalCall(int)
           /// ```
-          static func optionalCall(_ arg0: Int32, environment: JNIEnvironment) -> JavaOptionalInt!
+          static func optionalCall(_ arg0: Int32, environment: JNIEnvironment) -> JavaOptionalInt?
 
           /// Java method `staticCall`.
         """,
@@ -401,6 +401,217 @@ final class BasicWrapJavaTests: XCTestCase {
           static func staticCall(_ arg0: [String], environment: JNIEnvironment) throws -> String
         }
         """,
+      ]
+    )
+  }
+
+  func test_staticNativeMethodInGenericClass() async throws {
+    let classes = try await compileJava(
+      """
+      package com.example;
+      class Cache<T> {
+        static native void clear();
+        static native Cache shared();
+        static native void store(Cache value);
+        static native Cache[] all();
+        static native void storeAll(Cache[] values);
+      }
+      """
+    )
+    try assertWrapJavaOutput(
+      javaClassNames: ["com.example.Cache"],
+      classpath: [classes],
+      swiftNativeImplementations: ["com.example.Cache"],
+      expectedChunks: [
+        "protocol CacheNativeMethods {",
+        "static func clear(environment: JNIEnvironment)",
+        "static func shared(environment: JNIEnvironment) -> Cache<JavaObject>?",
+        "static func store(_ arg0: Cache<JavaObject>?, environment: JNIEnvironment)",
+        "static func all(environment: JNIEnvironment) -> [Cache<JavaObject>?]",
+        "static func storeAll(_ arg0: [Cache<JavaObject>?], environment: JNIEnvironment)",
+        #"#warning("Implement Cache.clear on a non-generic Swift type because @JavaImplementation cannot infer generic arguments for Cache")"#,
+      ],
+      unexpectedChunks: ["#error"]
+    )
+  }
+
+  func test_staticNativeMethodInRenamedGenericClass() async throws {
+    let classes = try await compileJava(
+      """
+      package com.example;
+      class Registry<T> {
+        static native int count();
+      }
+      """
+    )
+    try assertWrapJavaOutput(
+      javaClassNames: ["com.example.Registry"],
+      classNameMappings: ["com.example.Registry": "JavaRegistry"],
+      classpath: [classes],
+      swiftNativeImplementations: ["com.example.Registry"],
+      expectedChunks: [
+        "protocol JavaRegistryNativeMethods {",
+        "static func count(environment: JNIEnvironment) -> Int32",
+        #"#warning("Implement JavaRegistry.count on a non-generic Swift type because @JavaImplementation cannot infer generic arguments for JavaRegistry")"#,
+      ],
+      unexpectedChunks: ["#error"]
+    )
+  }
+
+  func test_nestedStaticNativeMethodsProtocol() async throws {
+    let classes = try await compileJava(
+      """
+      package com.example;
+      class Outer<T> {
+        public static class Inner {
+          public static native void release();
+        }
+      }
+      """
+    )
+    try assertWrapJavaOutput(
+      javaClassNames: ["com.example.Outer", "com.example.Outer$Inner"],
+      classNameMappings: ["com.example.Outer$Inner": "Outer.Inner"],
+      classpath: [classes],
+      swiftNativeImplementations: ["com.example.Outer$Inner"],
+      expectedChunks: [
+        "protocol Outer_InnerNativeMethods {",
+        "static func release(environment: JNIEnvironment)",
+        #"#warning("Implement Outer.Inner.release on a non-generic Swift type because @JavaImplementation cannot infer generic arguments for Outer")"#,
+      ],
+      unexpectedChunks: ["#error"]
+    )
+  }
+
+  func test_staticNativeMethodWithTopLevelInnerMapping() async throws {
+    let classes = try await compileJava(
+      """
+      package com.example;
+      class Outer {
+        static class Inner {}
+      }
+      class Box<T> {}
+      class Store {
+        static native void save(Outer.Inner value);
+        static native Box<Outer.Inner> echo(Box<Outer.Inner> value);
+      }
+      """
+    )
+    try assertWrapJavaOutput(
+      javaClassNames: ["com.example.Outer", "com.example.Outer$Inner", "com.example.Box", "com.example.Store"],
+      classNameMappings: ["com.example.Outer$Inner": "JavaInner"],
+      classpath: [classes],
+      swiftNativeImplementations: ["com.example.Store"],
+      expectedChunks: [
+        "static func save(_ arg0: JavaInner?, environment: JNIEnvironment)",
+        "static func echo(_ arg0: Box<JavaInner>?, environment: JNIEnvironment) -> Box<JavaInner>?",
+      ]
+    )
+  }
+
+  func test_staticNativeEnvironmentParameter() async throws {
+    let classes = try await compileJavaWithParameterNames(
+      """
+      package com.example;
+      class NativeConfig {
+        static native void configure(String environment, int environment_);
+        static native void inspect(int thisClass, int thisClass_);
+      }
+      """
+    )
+    try assertWrapJavaOutput(
+      javaClassNames: ["com.example.NativeConfig"],
+      classpath: [classes],
+      swiftNativeImplementations: ["com.example.NativeConfig"],
+      expectedChunks: [
+        "static func configure(_ environment__: String, _ environment_: Int32, environment: JNIEnvironment)",
+        "static func inspect(_ thisClass__: Int32, _ thisClass_: Int32, environment: JNIEnvironment)",
+      ]
+    )
+  }
+
+  func test_renamedStaticNativeMethod() async throws {
+    let classes = try await compileJava(
+      """
+      package com.example;
+      class NativeMap {
+        static native int $size();
+      }
+      """
+    )
+    try assertWrapJavaOutput(
+      javaClassNames: ["com.example.NativeMap"],
+      classpath: [classes],
+      swiftNativeImplementations: ["com.example.NativeMap"],
+      expectedChunks: [
+        """
+          /// Use `@JavaMethod("$size")` on the Swift implementation.
+          static func _size(environment: JNIEnvironment) -> Int32
+        """
+      ]
+    )
+  }
+
+  func test_genericStaticNativeMethod() async throws {
+    let classes = try await compileJava(
+      """
+      package com.example;
+      class NativeEcho {
+        static native <T> T echo(T value);
+        static native <T> void process(T[][] values);
+        static native <T> java.util.List<T[]>[] fetch();
+      }
+      """
+    )
+    try assertWrapJavaOutput(
+      javaClassNames: ["com.example.NativeEcho"],
+      classpath: [classes],
+      swiftNativeImplementations: ["com.example.NativeEcho"],
+      expectedChunks: [
+        "#warning(\"Use erased Java types to implement generic static native method com.example.NativeEcho.echo\")",
+        "#warning(\"Use erased Java types to implement generic static native method com.example.NativeEcho.process\")",
+        "#warning(\"Use erased Java types to implement generic static native method com.example.NativeEcho.fetch\")",
+      ],
+      unexpectedChunks: ["#error"]
+    )
+  }
+
+  func test_excludedStaticNativeOverloads() async throws {
+    let classes = try await compileJava(
+      """
+      package com.example;
+      class FilteredStore {
+        public static native void save(int x);
+        public static native void save(long x);
+        private static native void load();
+      }
+      """
+    )
+    try assertWrapJavaOutput(
+      javaClassNames: ["com.example.FilteredStore"],
+      classpath: [classes],
+      swiftNativeImplementations: ["com.example.FilteredStore"],
+      javaFilterExclude: ["com.example.FilteredStore#save"],
+      expectedChunks: ["static func load(environment: JNIEnvironment)"]
+    )
+  }
+
+  func test_overloadedStaticNativeMethods() async throws {
+    let classes = try await compileJava(
+      """
+      package com.example;
+      class NativeStore {
+        static native void save(int x);
+        static native void save(long x);
+      }
+      """
+    )
+    try assertWrapJavaOutput(
+      javaClassNames: ["com.example.NativeStore"],
+      classpath: [classes],
+      swiftNativeImplementations: ["com.example.NativeStore"],
+      expectedChunks: [
+        "#error(\"@JavaImplementation does not support overloaded native method com.example.NativeStore.save\")"
       ]
     )
   }

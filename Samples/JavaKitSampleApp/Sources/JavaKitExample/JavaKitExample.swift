@@ -30,7 +30,7 @@ extension HelloSwift: HelloSwiftNativeMethods {
 
   @JavaMethod
   static func _addInSwift(_ x: Int32, _ y: Int32, environment: JNIEnvironment) -> Int32 {
-    x + y
+    x &+ y
   }
 
   @JavaMethod
