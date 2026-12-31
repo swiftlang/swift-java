@@ -159,16 +159,22 @@ extension JavaTranslator {
     preferValueTypes: Bool,
     outerOptional: OptionalKind,
     eraseTypeArguments: Bool = false,
-    eraseRawOwnerTypeArguments: Bool = false
+    eraseRawOwnerTypeArguments: Bool = false,
+    subclass: (javaName: String, swiftName: String)? = nil
   ) throws -> String {
     // Replace if it is a type variable and we have a substitution for it.
     let javaType = substitution?.resolve(javaType) ?? javaType
 
-    // Replace type variables with their bounds.
+    // A superclass owner references type parameters by name regardless of their bounds.
     if let typeVariable = javaType.as(TypeVariable<GenericDeclaration>.self),
-      typeVariable.getBounds().count == 1,
-      typeVariable.getBounds()[0] != nil
+      subclass != nil || (typeVariable.getBounds().count == 1 && typeVariable.getBounds()[0] != nil)
     {
+      // The subclass's type aliases aren't in scope in its inheritance clause.
+      if let subclass,
+        typeVariable.getGenericDeclaration().as(JavaClass<JavaObject>.self)?.getName() == subclass.javaName
+      {
+        return outerOptional.adjustTypeName("\(subclass.swiftName)_\(typeVariable.getName())")
+      }
       return outerOptional.adjustTypeName(typeVariable.getName())
     }
 
@@ -184,7 +190,8 @@ extension JavaTranslator {
         preferValueTypes: preferValueTypes,
         outerOptional: outerOptional,
         eraseTypeArguments: eraseTypeArguments,
-        eraseRawOwnerTypeArguments: eraseRawOwnerTypeArguments
+        eraseRawOwnerTypeArguments: eraseRawOwnerTypeArguments,
+        subclass: subclass
       )
     }
 
@@ -197,7 +204,8 @@ extension JavaTranslator {
           preferValueTypes: preferValueTypes,
           outerOptional: .optional,
           eraseTypeArguments: eraseTypeArguments,
-          eraseRawOwnerTypeArguments: eraseRawOwnerTypeArguments
+          eraseRawOwnerTypeArguments: eraseRawOwnerTypeArguments,
+          subclass: subclass
         )
         return "[\(elementType)]"
       }
@@ -231,7 +239,14 @@ extension JavaTranslator {
           optionalSuffix = ""
         }
 
-        if let ownerType = parameterizedType.getOwnerType() {
+        // In a superclass clause, an unqualified Swift name is top-level
+        // even when it matches the Java class's simple name.
+        let (parentType, name) = rawSwiftType.splitSwiftTypeName()
+        if let ownerType = parameterizedType.getOwnerType(),
+          parentType != nil
+            || (subclass == nil && ownerType.is(ParameterizedType.self)
+              && rawSwiftType == rawJavaType.getTypeName().javaClassNameToCanonicalName.defaultSwiftNameForJavaClass.escapingSwiftMemberNames)
+        {
           let ownerSwiftType =
             try getSwiftTypeNameAsString(
               method: method,
@@ -240,9 +255,10 @@ extension JavaTranslator {
               preferValueTypes: false,
               outerOptional: .nonoptional,
               eraseTypeArguments: eraseTypeArguments,
-              eraseRawOwnerTypeArguments: ownerType.is(JavaClass<JavaObject>.self)
+              eraseRawOwnerTypeArguments: ownerType.is(JavaClass<JavaObject>.self),
+              subclass: subclass
             )
-          rawSwiftType = "\(ownerSwiftType).\(rawSwiftType.splitSwiftTypeName().name)"
+          rawSwiftType = "\(ownerSwiftType).\(name)"
         }
 
         let typeArguments: [String] = try parameterizedType.getActualTypeArguments().compactMap { typeArg in
@@ -258,7 +274,8 @@ extension JavaTranslator {
             preferValueTypes: false,
             outerOptional: .nonoptional,
             eraseTypeArguments: eraseTypeArguments,
-            eraseRawOwnerTypeArguments: eraseRawOwnerTypeArguments
+            eraseRawOwnerTypeArguments: eraseRawOwnerTypeArguments,
+            subclass: subclass
           )
 
           // FIXME: improve the get instead...
@@ -288,8 +305,14 @@ extension JavaTranslator {
       throw TranslationError.unhandledJavaType(javaType)
     }
 
-    var (swiftName, isOptional) = try getSwiftTypeName(javaClass, preferValueTypes: preferValueTypes)
-    if eraseRawOwnerTypeArguments, let declaringClass = javaClass.getDeclaringClass() {
+    var (swiftName, isOptional) = try getSwiftTypeName(
+      javaClass,
+      preferValueTypes: preferValueTypes,
+      eraseGenericOwners: true
+    )
+    if eraseRawOwnerTypeArguments, swiftName.splitSwiftTypeName().parentType != nil,
+      let declaringClass = javaClass.getDeclaringClass()
+    {
       let ownerSwiftType = try getSwiftTypeNameAsString(
         declaringClass.as(Type.self),
         substitution: substitution,
@@ -317,9 +340,13 @@ extension JavaTranslator {
   }
 
   /// Translate a Java class into its corresponding Swift type name.
+  ///
+  /// With `eraseGenericOwners`, the name can be used to refer to the type from
+  /// anywhere, see ``erasingGenericOwners(_:of:)``.
   package func getSwiftTypeName(
     _ javaClass: JavaClass<JavaObject>,
-    preferValueTypes: Bool
+    preferValueTypes: Bool,
+    eraseGenericOwners: Bool = false
   ) throws -> (swiftName: String, isOptional: Bool) {
     let javaType = try JavaType(javaTypeName: javaClass.getName())
     let isSwiftOptional = javaType.isSwiftOptional(stringIsValueType: preferValueTypes)
@@ -329,11 +356,43 @@ extension JavaTranslator {
       swiftTypeName = try self.getSwiftTypeNameFromJavaClassName("java.lang.reflect.Array", preferValueTypes: false)
     } else {
       swiftTypeName = try javaType.swiftTypeName { javaClassName in
-        try self.getSwiftTypeNameFromJavaClassName(javaClassName, preferValueTypes: preferValueTypes)
+        let swiftName = try self.getSwiftTypeNameFromJavaClassName(javaClassName, preferValueTypes: preferValueTypes)
+        return eraseGenericOwners ? erasingGenericOwners(swiftName, of: javaClass) : swiftName
       }
     }
 
     return (swiftTypeName, isSwiftOptional)
+  }
+
+  /// Add type arguments to the generic types that enclose a nested Swift type,
+  /// e.g. `Outer.Nested` becomes `Outer<JavaObject>.Nested`.
+  ///
+  /// A static nested Java class doesn't depend on the type parameters of its
+  /// enclosing classes, but Swift can't name a type nested in a generic type
+  /// without type arguments for the enclosing type.
+  func erasingGenericOwners(_ swiftTypeName: String, of javaClass: JavaClass<JavaObject>) -> String {
+    var javaClass = javaClass
+    while let componentType = javaClass.getComponentType() {
+      javaClass = componentType
+    }
+
+    // The Swift type is not necessarily nested in the same type as the Java
+    // class, because the configuration can map the class to any Swift name.
+    let (parentType, name) = swiftTypeName.splitSwiftTypeName()
+    guard let parentType,
+      let declaringClass = javaClass.getDeclaringClass(),
+      translatedClasses[declaringClass.getName()]?.swiftType.escapingSwiftMemberNames
+        == parentType.escapingSwiftMemberNames
+    else {
+      return swiftTypeName
+    }
+
+    var ownerType = erasingGenericOwners(parentType, of: declaringClass)
+    let typeParameterCount = declaringClass.getTypeParameters().count
+    if typeParameterCount > 0 {
+      ownerType += "<\([String](repeating: "JavaObject", count: typeParameterCount).joined(separator: ", "))>"
+    }
+    return "\(ownerType).\(name)"
   }
 
   /// Map a Java class name to its corresponding Swift type.
