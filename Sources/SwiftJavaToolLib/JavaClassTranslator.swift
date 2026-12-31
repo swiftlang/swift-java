@@ -162,7 +162,8 @@ struct JavaClassTranslator {
               ownerType.as(Type.self),
               substitution: substitution,
               preferValueTypes: false,
-              outerOptional: .nonoptional
+              outerOptional: .nonoptional,
+              subclass: (fullName, swiftTypeName.splitSwiftTypeName().name)
             )
             swiftSuperclassName = "\(swiftOwnerType).\(name)"
           }

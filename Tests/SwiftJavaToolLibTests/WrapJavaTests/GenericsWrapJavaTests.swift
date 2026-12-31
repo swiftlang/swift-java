@@ -676,6 +676,9 @@ final class GenericsWrapJavaTests: XCTestCase {
       class Outer<T> {
         public class Inner { }
         public class SubInner extends Inner { }
+        public class Derived<U> extends Outer<U>.Inner {
+          public Derived(Outer<U> outer) { outer.super(); }
+        }
       }
       """
     )
@@ -685,10 +688,12 @@ final class GenericsWrapJavaTests: XCTestCase {
         "com.example.Outer",
         "com.example.Outer$Inner",
         "com.example.Outer$SubInner",
+        "com.example.Outer$Derived",
       ],
       classNameMappings: [
         "com.example.Outer$Inner": "Outer.Inner",
         "com.example.Outer$SubInner": "Outer.SubInner",
+        "com.example.Outer$Derived": "Outer.Derived",
       ],
       classpath: [classpathURL],
       expectedChunks: [
@@ -696,8 +701,96 @@ final class GenericsWrapJavaTests: XCTestCase {
         extension Outer {
           @JavaClass("com.example.Outer$SubInner")
           open class SubInner: Outer<T>.Inner {
+        """,
+        """
+        open class Derived<Derived_U: AnyJavaObject>: Outer<Derived_U>.Inner {
         """
       ]
+    )
+  }
+
+  func testWrapJavaInnerSuperclassWithMultipleOwnerBounds() async throws {
+    let classpathURL = try await compileJava(
+      """
+      package com.example;
+
+      class Outer<T extends Number & Comparable<T>> {
+        public class Inner { }
+        public class SubInner extends Inner { }
+      }
+      """
+    )
+
+    try assertWrapJavaOutput(
+      javaClassNames: ["com.example.Outer", "com.example.Outer$Inner", "com.example.Outer$SubInner"],
+      classNameMappings: [
+        "com.example.Outer$Inner": "Outer.Inner",
+        "com.example.Outer$SubInner": "Outer.SubInner",
+      ],
+      classpath: [classpathURL],
+      expectedChunks: ["open class SubInner: Outer<T>.Inner {"]
+    )
+  }
+
+  func testWrapJavaInnerSuperclassWithTopLevelOwnerMapping() async throws {
+    let classpathURL = try await compileJava(
+      """
+      package com.example;
+
+      class Container {
+        public static class Outer<T> {
+          public class Inner { }
+          public class SubInner extends Inner { }
+        }
+      }
+      """
+    )
+
+    try assertWrapJavaOutput(
+      javaClassNames: [
+        "com.example.Container",
+        "com.example.Container$Outer",
+        "com.example.Container$Outer$Inner",
+        "com.example.Container$Outer$SubInner",
+      ],
+      classNameMappings: [
+        "com.example.Container$Outer": "FlatOuter",
+        "com.example.Container$Outer$Inner": "FlatOuter.Inner",
+        "com.example.Container$Outer$SubInner": "FlatOuter.SubInner",
+      ],
+      classpath: [classpathURL],
+      expectedChunks: ["open class SubInner: FlatOuter<T>.Inner {"]
+    )
+  }
+
+  func testWrapJavaInnerSuperclassWithUnchangedTopLevelOwnerName() async throws {
+    let classpathURL = try await compileJava(
+      """
+      package com.example;
+
+      class Container<T> {
+        public class Outer<U> {
+          public class Inner { }
+          public class SubInner extends Inner { }
+        }
+      }
+      """
+    )
+
+    try assertWrapJavaOutput(
+      javaClassNames: [
+        "com.example.Container",
+        "com.example.Container$Outer",
+        "com.example.Container$Outer$Inner",
+        "com.example.Container$Outer$SubInner",
+      ],
+      classNameMappings: [
+        "com.example.Container$Outer": "Outer",
+        "com.example.Container$Outer$Inner": "Outer.Inner",
+        "com.example.Container$Outer$SubInner": "Outer.SubInner",
+      ],
+      classpath: [classpathURL],
+      expectedChunks: ["open class SubInner: Outer<U>.Inner {"]
     )
   }
 
